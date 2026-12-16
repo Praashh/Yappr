@@ -1,9 +1,12 @@
 "use client";
 
-import { useParams, useRouter } from "next/navigation";
-import { useCallback, useRef } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { toPng } from "html-to-image";
 import { api } from "~/trpc/react";
+import { Paywall } from "~/components/Paywall";
+import type { PaywallReason } from "~/components/Paywall";
+import { PLANS } from "~/lib/plans";
 
 function ScoreRing({
   label,
@@ -57,16 +60,28 @@ function ScoreRing({
 }
 
 export default function ConversationPage() {
+  return (
+    <Suspense>
+      <ConversationContent />
+    </Suspense>
+  );
+}
+
+function ConversationContent() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const scoreCardRef = useRef<HTMLDivElement>(null);
+  const [paywallReason, setPaywallReason] = useState<PaywallReason | null>(
+    null,
+  );
 
+  const userQuery = api.user.me.useQuery();
   const conversationQuery = api.conversation.get.useQuery(
     { id: params.id },
     {
       enabled: !!params.id,
       refetchInterval: (query) => {
-        // Poll every 2s while feedback is generating
         const data = query.state.data;
         if (data && data.status === "ENDED" && !data.feedback) return 2000;
         return false;
@@ -77,6 +92,18 @@ export default function ConversationPage() {
   const conversation = conversationQuery.data;
   const feedback = conversation?.feedback;
   const messages = conversation?.messages ?? [];
+  const user = userQuery.data;
+  const noMinutesLeft = user ? user.secondsRemaining <= 0 || !user.planActive : false;
+
+  // Auto-open paywall ~1.5s after feedback appears if ?paywall= is set
+  const paywallParam = searchParams.get("paywall") as PaywallReason | null;
+  const autoOpenedRef = useRef(false);
+  useEffect(() => {
+    if (!paywallParam || !feedback || autoOpenedRef.current) return;
+    autoOpenedRef.current = true;
+    const timer = setTimeout(() => setPaywallReason(paywallParam), 1500);
+    return () => clearTimeout(timer);
+  }, [paywallParam, feedback]);
 
   const handleShare = useCallback(async () => {
     if (!scoreCardRef.current) return;
@@ -114,12 +141,20 @@ export default function ConversationPage() {
 
   return (
     <div className="min-h-screen bg-ink text-stone-100">
+      {/* Paywall modal */}
+      {paywallReason && (
+        <Paywall
+          reason={paywallReason}
+          onClose={() => setPaywallReason(null)}
+        />
+      )}
+
       <header className="flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-8">
         <button
           onClick={() => router.push("/dashboard")}
           className="text-sm text-stone-400 transition hover:text-stone-200"
         >
-          ← Dashboard
+          \u2190 Dashboard
         </button>
         <span className="font-display text-lg font-bold text-pink">Yappr</span>
         <div className="w-16" />
@@ -133,7 +168,7 @@ export default function ConversationPage() {
           {conversation.durationSeconds > 0
             ? `${Math.floor(conversation.durationSeconds / 60)}m ${conversation.durationSeconds % 60}s`
             : ""}{" "}
-          · {conversation.language.toUpperCase()}
+          \u00B7 {conversation.language.toUpperCase()}
         </p>
 
         {/* Feedback loading */}
@@ -193,7 +228,7 @@ export default function ConversationPage() {
 
               {/* Branding for share image */}
               <p className="text-center text-xs text-stone-600">
-                yappr.app — AI Speaking Coach
+                yappr.app \u2014 AI Speaking Coach
               </p>
             </div>
 
@@ -203,9 +238,32 @@ export default function ConversationPage() {
                 onClick={handleShare}
                 className="cta rounded-full bg-white/10 px-5 py-2 text-sm font-medium text-stone-200 transition hover:bg-white/20"
               >
-                📸 Share score card
+                \uD83D\uDCF8 Share score card
               </button>
             </div>
+
+            {/* Keep practising CTA — shown when user has no minutes */}
+            {noMinutesLeft && (
+              <div className="mb-8 rounded-2xl bg-lip/10 p-5 text-center ring-2 ring-lip/40">
+                <p className="mb-1 font-semibold text-stone-100">
+                  Keep practising: get {PLANS.WEEK_PASS.minutes} minutes for{" "}
+                  {PLANS.WEEK_PASS.priceLabel}
+                </p>
+                <p className="mb-4 text-sm text-stone-400">
+                  All scenarios, score cards, and conversation history included.
+                </p>
+                <button
+                  onClick={() =>
+                    setPaywallReason(
+                      user?.planActive ? "out_of_minutes" : "plan_expired",
+                    )
+                  }
+                  className="cta rounded-full bg-lip px-6 py-2.5 font-semibold text-white"
+                >
+                  Get Week Pass
+                </button>
+              </div>
+            )}
 
             {/* Coaching tips */}
             <section className="mb-8">

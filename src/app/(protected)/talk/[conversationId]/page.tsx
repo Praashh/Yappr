@@ -11,6 +11,8 @@ import {
 } from "@livekit/components-react";
 import { ConnectionState } from "livekit-client";
 import { api } from "~/trpc/react";
+import { Paywall } from "~/components/Paywall";
+import { FREE_TRIAL_SECONDS } from "~/lib/time";
 
 function formatCountdown(seconds: number) {
   const m = Math.floor(seconds / 60);
@@ -32,10 +34,12 @@ function TalkRoom({
 }: {
   conversationId: string;
   maxSeconds: number;
-  onEnd: () => void;
+  onEnd: (timedOut?: boolean) => void;
 }) {
   const [countdown, setCountdown] = useState(maxSeconds);
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
+  const [showLowBanner, setShowLowBanner] = useState(false);
+  const [showPaywall, setShowPaywall] = useState(false);
   const transcriptEndRef = useRef<HTMLDivElement>(null);
   const connectionState = useConnectionState();
   const voiceAssistant = useVoiceAssistant();
@@ -48,9 +52,11 @@ function TalkRoom({
       setCountdown((prev) => {
         if (prev <= 1) {
           clearInterval(interval);
-          onEnd();
+          onEnd(true);
           return 0;
         }
+        // Show low-balance banner at 60 seconds
+        if (prev === 61) setShowLowBanner(true);
         return prev - 1;
       });
     }, 1000);
@@ -100,6 +106,14 @@ function TalkRoom({
 
   return (
     <div className="flex min-h-screen flex-col bg-ink text-stone-100">
+      {/* Paywall modal (from low balance banner) */}
+      {showPaywall && (
+        <Paywall
+          reason="low_balance"
+          onClose={() => setShowPaywall(false)}
+        />
+      )}
+
       {/* Top bar */}
       <header className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-8">
         <span className="font-display text-lg font-bold text-pink">Yappr</span>
@@ -111,6 +125,21 @@ function TalkRoom({
           </span>
         </div>
       </header>
+
+      {/* Low-balance banner */}
+      {showLowBanner && countdown > 0 && countdown <= 60 && (
+        <div className="flex items-center justify-center gap-3 bg-lip/20 px-4 py-2">
+          <span className="text-sm font-medium text-lip">
+            1 minute left
+          </span>
+          <button
+            onClick={() => setShowPaywall(true)}
+            className="rounded-full bg-lip px-3 py-1 text-xs font-semibold text-white transition hover:bg-lip/80"
+          >
+            Get more minutes
+          </button>
+        </div>
+      )}
 
       {/* Speaking indicator */}
       <div className="flex flex-col items-center py-8">
@@ -124,7 +153,7 @@ function TalkRoom({
           }`}
         >
           <span className="text-3xl">
-            {isAgentSpeaking ? "🗣️" : isUserSpeaking ? "🎤" : "⏳"}
+            {isAgentSpeaking ? "\uD83D\uDDE3\uFE0F" : isUserSpeaking ? "\uD83C\uDFA4" : "\u23F3"}
           </span>
         </div>
         <p className="mt-3 text-sm text-stone-400">
@@ -133,7 +162,7 @@ function TalkRoom({
             : isAgentSpeaking
               ? "Agent is speaking"
               : isUserSpeaking
-                ? "Your turn — speak now"
+                ? "Your turn \u2014 speak now"
                 : "Listening..."}
         </p>
       </div>
@@ -167,7 +196,7 @@ function TalkRoom({
       {/* End button */}
       <div className="fixed bottom-0 left-0 right-0 border-t border-white/10 bg-ink/80 p-4 backdrop-blur">
         <button
-          onClick={onEnd}
+          onClick={() => onEnd(false)}
           className="cta mx-auto block w-full max-w-sm rounded-full bg-lip px-6 py-3 font-semibold text-white sm:w-auto"
         >
           End conversation
@@ -183,6 +212,7 @@ export default function TalkPage() {
   const params = useParams<{ conversationId: string }>();
   const router = useRouter();
   const [started, setStarted] = useState(false);
+  const userQuery = api.user.me.useQuery();
 
   // Fetch conversation to get the token (we store it from the start mutation)
   const conversationQuery = api.conversation.get.useQuery(
@@ -208,17 +238,38 @@ export default function TalkPage() {
   }, [params.conversationId]);
 
   const endMutation = api.conversation.end.useMutation({
-    onSuccess() {
+    onSuccess(_data, _vars, _ctx) {
       sessionStorage.removeItem(`livekit_${params.conversationId}`);
-      router.push(`/conversation/${params.conversationId}`);
     },
   });
 
-  const handleEnd = useCallback(() => {
-    if (!endMutation.isPending) {
-      endMutation.mutate({ conversationId: params.conversationId });
-    }
-  }, [endMutation, params.conversationId]);
+  const handleEnd = useCallback(
+    (timedOut?: boolean) => {
+      if (endMutation.isPending) return;
+      endMutation.mutate(
+        { conversationId: params.conversationId },
+        {
+          onSuccess() {
+            // Determine paywall reason if timed out
+            if (timedOut) {
+              const user = userQuery.data;
+              const wasTrial =
+                user &&
+                user.secondsRemaining <= FREE_TRIAL_SECONDS &&
+                !user.planExpiresAt;
+              const reason = wasTrial ? "trial_ended" : "out_of_minutes";
+              router.push(
+                `/conversation/${params.conversationId}?paywall=${reason}`,
+              );
+            } else {
+              router.push(`/conversation/${params.conversationId}`);
+            }
+          },
+        },
+      );
+    },
+    [endMutation, params.conversationId, router, userQuery.data],
+  );
 
   if (!started || !livekitData) {
     return (
