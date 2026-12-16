@@ -9,6 +9,27 @@ datasource db {
     provider = "postgresql"
 }
 
+enum ConversationStatus {
+    ACTIVE
+    ENDED
+}
+
+enum MessageRole {
+    USER
+    AGENT
+}
+
+enum PaymentType {
+    WEEK_PASS
+    TOP_UP
+}
+
+enum PaymentStatus {
+    SUCCEEDED
+    FAILED
+    REFUNDED
+}
+
 model User {
     id              Int     @id @default(autoincrement())
     clerkId         String  @unique @map("clerk_id")
@@ -25,8 +46,81 @@ model User {
     subscriptionStartedAt DateTime? @map("subscription_started_at")
     subscriptionEndsAt    DateTime? @map("subscription_ends_at")
 
+    // Talk-time balance
+    secondsRemaining Int       @default(0) @map("seconds_remaining")
+    planExpiresAt    DateTime? @map("plan_expires_at")
+
     createdAt DateTime @default(now()) @map("created_at")
     updatedAt DateTime @updatedAt @map("updated_at")
 
+    // Relations
+    conversations Conversation[]
+    payments      Payment[]
+
     @@map("users")
+}
+
+model Conversation {
+    id              String             @id @default(cuid())
+    userId          Int                @map("user_id")
+    scenario        String
+    language        String
+    status          ConversationStatus @default(ACTIVE)
+    durationSeconds Int                @default(0) @map("duration_seconds")
+    startedAt       DateTime           @default(now()) @map("started_at")
+    endedAt         DateTime?          @map("ended_at")
+
+    user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+    messages Message[]
+    feedback Feedback?
+
+    @@index([userId])
+    @@map("conversations")
+}
+
+model Message {
+    id             String      @id @default(cuid())
+    conversationId String      @map("conversation_id")
+    role           MessageRole
+    content        String      @db.Text
+    createdAt      DateTime    @default(now()) @map("created_at")
+
+    conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+    @@index([conversationId, createdAt])
+    @@map("messages")
+}
+
+model Feedback {
+    id              String   @id @default(cuid())
+    conversationId  String   @unique @map("conversation_id")
+    overallScore    Int      @map("overall_score")
+    fluencyScore    Int      @map("fluency_score")
+    grammarScore    Int      @map("grammar_score")
+    clarityScore    Int      @map("clarity_score")
+    fillerWordCount Int      @map("filler_word_count")
+    summary         String   @db.Text
+    improvedAnswer  String   @map("improved_answer") @db.Text
+    createdAt       DateTime @default(now()) @map("created_at")
+
+    conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+    @@map("feedbacks")
+}
+
+model Payment {
+    id             String        @id @default(cuid())
+    userId         Int           @map("user_id")
+    dodoPaymentId  String        @unique @map("dodo_payment_id")
+    type           PaymentType
+    amount         Int
+    currency       String
+    status         PaymentStatus
+    secondsGranted Int           @map("seconds_granted")
+    createdAt      DateTime      @default(now()) @map("created_at")
+
+    user User @relation(fields: [userId], references: [id])
+
+    @@index([userId])
+    @@map("payments")
 }

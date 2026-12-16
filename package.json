@@ -18,6 +18,8 @@
   },
   "dependencies": {
     "@clerk/nextjs": "^7.15.1",
+    "@livekit/components-react": "^2.9.26",
+    "@livekit/protocol": "^1.56.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.0.0",
     "@t3-oss/env-nextjs": "^0.12.0",
@@ -27,6 +29,9 @@
     "@trpc/server": "^11.0.0",
     "dodopayments": "^2.66.0",
     "dotenv": "^18.0.10",
+    "groq-sdk": "^1.6.0",
+    "html-to-image": "^1.11.13",
+    "livekit-server-sdk": "^2.20.2",
     "next": "^16.5.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -1,0 +1,280 @@
+"use client";
+
+import { useParams, useRouter } from "next/navigation";
+import { useCallback, useRef } from "react";
+import { toPng } from "html-to-image";
+import { api } from "~/trpc/react";
+
+function ScoreRing({
+  label,
+  score,
+  color,
+}: {
+  label: string;
+  score: number;
+  color: string;
+}) {
+  const circumference = 2 * Math.PI * 40;
+  const offset = circumference - (score / 100) * circumference;
+
+  return (
+    <div className="flex flex-col items-center">
+      <svg width="96" height="96" viewBox="0 0 96 96">
+        <circle
+          cx="48"
+          cy="48"
+          r="40"
+          fill="none"
+          stroke="rgba(255,255,255,0.1)"
+          strokeWidth="6"
+        />
+        <circle
+          cx="48"
+          cy="48"
+          r="40"
+          fill="none"
+          stroke={color}
+          strokeWidth="6"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          strokeLinecap="round"
+          transform="rotate(-90 48 48)"
+          className="transition-all duration-1000"
+        />
+        <text
+          x="48"
+          y="48"
+          textAnchor="middle"
+          dominantBaseline="central"
+          className="fill-stone-100 font-display text-xl font-bold"
+        >
+          {score}
+        </text>
+      </svg>
+      <span className="mt-1 text-xs font-medium text-stone-400">{label}</span>
+    </div>
+  );
+}
+
+export default function ConversationPage() {
+  const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const scoreCardRef = useRef<HTMLDivElement>(null);
+
+  const conversationQuery = api.conversation.get.useQuery(
+    { id: params.id },
+    {
+      enabled: !!params.id,
+      refetchInterval: (query) => {
+        // Poll every 2s while feedback is generating
+        const data = query.state.data;
+        if (data && data.status === "ENDED" && !data.feedback) return 2000;
+        return false;
+      },
+    },
+  );
+
+  const conversation = conversationQuery.data;
+  const feedback = conversation?.feedback;
+  const messages = conversation?.messages ?? [];
+
+  const handleShare = useCallback(async () => {
+    if (!scoreCardRef.current) return;
+    try {
+      const dataUrl = await toPng(scoreCardRef.current, {
+        backgroundColor: "#3B0A1E",
+        pixelRatio: 2,
+      });
+      const link = document.createElement("a");
+      link.download = `yappr-score-${params.id.slice(0, 8)}.png`;
+      link.href = dataUrl;
+      link.click();
+    } catch (err) {
+      console.error("Failed to generate image:", err);
+    }
+  }, [params.id]);
+
+  if (conversationQuery.isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-ink text-stone-400">
+        Loading...
+      </div>
+    );
+  }
+
+  if (!conversation) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-ink text-stone-400">
+        Conversation not found
+      </div>
+    );
+  }
+
+  const isGenerating = conversation.status === "ENDED" && !feedback;
+
+  return (
+    <div className="min-h-screen bg-ink text-stone-100">
+      <header className="flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-8">
+        <button
+          onClick={() => router.push("/dashboard")}
+          className="text-sm text-stone-400 transition hover:text-stone-200"
+        >
+          ← Dashboard
+        </button>
+        <span className="font-display text-lg font-bold text-pink">Yappr</span>
+        <div className="w-16" />
+      </header>
+
+      <main className="mx-auto max-w-2xl px-4 py-8 sm:px-8">
+        <h2 className="mb-1 font-display text-2xl font-bold text-pink">
+          {conversation.scenario.replace(/-/g, " ")}
+        </h2>
+        <p className="mb-8 text-sm text-stone-500">
+          {conversation.durationSeconds > 0
+            ? `${Math.floor(conversation.durationSeconds / 60)}m ${conversation.durationSeconds % 60}s`
+            : ""}{" "}
+          · {conversation.language.toUpperCase()}
+        </p>
+
+        {/* Feedback loading */}
+        {isGenerating && (
+          <div className="mb-8 rounded-2xl bg-white/5 p-8 text-center">
+            <div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-2 border-butter border-t-transparent" />
+            <p className="text-stone-400">Generating your feedback...</p>
+            <p className="text-xs text-stone-600">
+              This usually takes a few seconds
+            </p>
+          </div>
+        )}
+
+        {/* Score card */}
+        {feedback && (
+          <>
+            <div
+              ref={scoreCardRef}
+              className="mb-6 rounded-2xl bg-white/5 p-6 backdrop-blur"
+            >
+              {/* Overall score */}
+              <div className="mb-6 text-center">
+                <p className="text-sm font-medium text-stone-400">
+                  Overall Score
+                </p>
+                <p className="font-display text-6xl font-bold text-butter">
+                  {feedback.overallScore}
+                </p>
+              </div>
+
+              {/* Sub-scores */}
+              <div className="mb-6 flex justify-center gap-6">
+                <ScoreRing
+                  label="Fluency"
+                  score={feedback.fluencyScore}
+                  color="#A5DAF2"
+                />
+                <ScoreRing
+                  label="Grammar"
+                  score={feedback.grammarScore}
+                  color="#FFD64A"
+                />
+                <ScoreRing
+                  label="Clarity"
+                  score={feedback.clarityScore}
+                  color="#FFB0CE"
+                />
+              </div>
+
+              {/* Filler words */}
+              <div className="mb-4 text-center">
+                <span className="text-sm text-stone-400">Filler words: </span>
+                <span className="font-semibold text-lip">
+                  {feedback.fillerWordCount}
+                </span>
+              </div>
+
+              {/* Branding for share image */}
+              <p className="text-center text-xs text-stone-600">
+                yappr.app — AI Speaking Coach
+              </p>
+            </div>
+
+            {/* Share button */}
+            <div className="mb-8 text-center">
+              <button
+                onClick={handleShare}
+                className="cta rounded-full bg-white/10 px-5 py-2 text-sm font-medium text-stone-200 transition hover:bg-white/20"
+              >
+                📸 Share score card
+              </button>
+            </div>
+
+            {/* Coaching tips */}
+            <section className="mb-8">
+              <h3 className="mb-3 font-display text-lg font-bold text-sky">
+                Coaching tips
+              </h3>
+              <div className="rounded-xl bg-white/5 p-5 text-sm leading-relaxed text-stone-300">
+                {feedback.summary}
+              </div>
+            </section>
+
+            {/* Improved answer */}
+            <section className="mb-8">
+              <h3 className="mb-3 font-display text-lg font-bold text-butter">
+                How to say it better
+              </h3>
+              <div className="rounded-xl bg-white/5 p-5 text-sm leading-relaxed text-stone-300 italic">
+                &ldquo;{feedback.improvedAnswer}&rdquo;
+              </div>
+            </section>
+          </>
+        )}
+
+        {/* Transcript */}
+        {messages.length > 0 && (
+          <section>
+            <h3 className="mb-3 font-display text-lg font-bold text-pink">
+              Full transcript
+            </h3>
+            <div className="space-y-3 rounded-xl bg-white/5 p-5">
+              {messages.map((m) => (
+                <div
+                  key={m.id}
+                  className={`${m.role === "USER" ? "text-right" : "text-left"}`}
+                >
+                  <span className="mb-0.5 block text-xs font-medium text-stone-500">
+                    {m.role === "USER" ? "You" : "Agent"}
+                  </span>
+                  <span
+                    className={`inline-block max-w-[85%] rounded-2xl px-4 py-2 text-sm ${
+                      m.role === "USER"
+                        ? "bg-lip/20 text-stone-200"
+                        : "bg-white/10 text-stone-300"
+                    }`}
+                  >
+                    {m.content}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Actions */}
+        <div className="mt-8 flex justify-center gap-3">
+          <button
+            onClick={() => router.push("/dashboard")}
+            className="cta rounded-full bg-white/10 px-5 py-2 text-sm font-medium text-stone-200"
+          >
+            New conversation
+          </button>
+          <button
+            onClick={() => router.push("/history")}
+            className="cta rounded-full bg-white/10 px-5 py-2 text-sm font-medium text-stone-200"
+          >
+            History
+          </button>
+        </div>
+      </main>
+    </div>
+  );
+}
