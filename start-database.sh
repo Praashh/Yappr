@@ -1,65 +1,57 @@
 #!/usr/bin/env bash
-# Use this script to start a docker container for a local development database
+# Use this script to start a Docker container for a local development database
 
-# TO RUN ON WINDOWS:
-# 1. Install WSL (Windows Subsystem for Linux) - https://learn.microsoft.com/en-us/windows/wsl/install
-# 2. Install Docker Desktop or Podman Deskop
-# - Docker Desktop for Windows - https://docs.docker.com/docker-for-windows/install/
-# - Podman Desktop - https://podman.io/getting-started/installation
-# 3. Open WSL - `wsl`
-# 4. Run this script - `./start-database.sh`
+set -euo pipefail
 
-# On Linux and macOS you can run this script directly - `./start-database.sh`
+if [ ! -f .env ]; then
+  echo ".env file not found. Copy .env.example to .env and configure DATABASE_URL."
+  exit 1
+fi
 
-# import env variables from .env
+# Import env variables from .env
 set -a
+# shellcheck disable=SC1091
 source .env
+set +a
 
+if [ -z "${DATABASE_URL:-}" ]; then
+  echo "DATABASE_URL is not set in .env"
+  exit 1
+fi
+
+# Parse postgresql://user:password@host:port/db?params
+DB_USER=$(echo "$DATABASE_URL" | sed -E 's#^[^:]+://([^:]+):.*#\1#')
 DB_PASSWORD=$(echo "$DATABASE_URL" | awk -F':' '{print $3}' | awk -F'@' '{print $1}')
-DB_PORT=$(echo "$DATABASE_URL" | awk -F':' '{print $4}' | awk -F'\/' '{print $1}')
-DB_NAME=$(echo "$DATABASE_URL" | awk -F'/' '{print $4}')
-DB_CONTAINER_NAME="$DB_NAME-postgres"
+DB_PORT=$(echo "$DATABASE_URL" | awk -F':' '{print $4}' | awk -F'/' '{print $1}')
+DB_NAME=$(echo "$DATABASE_URL" | awk -F'/' '{print $4}' | awk -F'?' '{print $1}')
+DB_CONTAINER_NAME="$(echo "$DB_NAME" | tr '[:upper:]' '[:lower:]')-postgres"
 
-if ! [ -x "$(command -v docker)" ] && ! [ -x "$(command -v podman)" ]; then
-  echo -e "Docker or Podman is not installed. Please install docker or podman and try again.\nDocker install guide: https://docs.docker.com/engine/install/\nPodman install guide: https://podman.io/getting-started/installation"
+if ! command -v docker >/dev/null 2>&1; then
+  echo -e "Docker is not installed. Please install Docker Desktop and try again:\nhttps://docs.docker.com/get-docker/"
   exit 1
 fi
 
-# determine which docker command to use
-if [ -x "$(command -v docker)" ]; then
-  DOCKER_CMD="docker"
-elif [ -x "$(command -v podman)" ]; then
-  DOCKER_CMD="podman"
+if ! docker info >/dev/null 2>&1; then
+  echo "Docker daemon is not running. Please start Docker Desktop and try again."
+  exit 1
 fi
 
-if ! $DOCKER_CMD info > /dev/null 2>&1; then
-  echo "$DOCKER_CMD daemon is not running. Please start $DOCKER_CMD and try again."
-  exit 1
+if [ "$(docker ps -q -f "name=^/${DB_CONTAINER_NAME}$")" ]; then
+  echo "Database container '$DB_CONTAINER_NAME' is already running on port $DB_PORT"
+  exit 0
+fi
+
+if [ "$(docker ps -aq -f "name=^/${DB_CONTAINER_NAME}$")" ]; then
+  docker start "$DB_CONTAINER_NAME" >/dev/null
+  echo "Existing database container '$DB_CONTAINER_NAME' started on port $DB_PORT"
+  exit 0
 fi
 
 if command -v nc >/dev/null 2>&1; then
   if nc -z localhost "$DB_PORT" 2>/dev/null; then
-    echo "Port $DB_PORT is already in use."
+    echo "Port $DB_PORT is already in use by another process."
     exit 1
   fi
-else
-  echo "Warning: Unable to check if port $DB_PORT is already in use (netcat not installed)"
-  read -p "Do you want to continue anyway? [y/N]: " -r REPLY
-  if ! [[ $REPLY =~ ^[Yy]$ ]]; then
-    echo "Aborting."
-    exit 1
-  fi
-fi
-
-if [ "$($DOCKER_CMD ps -q -f name=$DB_CONTAINER_NAME)" ]; then
-  echo "Database container '$DB_CONTAINER_NAME' already running"
-  exit 0
-fi
-
-if [ "$($DOCKER_CMD ps -q -a -f name=$DB_CONTAINER_NAME)" ]; then
-  $DOCKER_CMD start "$DB_CONTAINER_NAME"
-  echo "Existing database container '$DB_CONTAINER_NAME' started"
-  exit 0
 fi
 
 if [ "$DB_PASSWORD" = "password" ]; then
@@ -69,20 +61,26 @@ if [ "$DB_PASSWORD" = "password" ]; then
     echo "Please change the default password in the .env file and try again"
     exit 1
   fi
-  # Generate a random URL-safe password
   DB_PASSWORD=$(openssl rand -base64 12 | tr '+/' '-_')
   if [[ "$(uname)" == "Darwin" ]]; then
-    # macOS requires an empty string to be passed with the `i` flag
     sed -i '' "s#:password@#:$DB_PASSWORD@#" .env
   else
     sed -i "s#:password@#:$DB_PASSWORD@#" .env
   fi
 fi
 
-$DOCKER_CMD run -d \
-  --name $DB_CONTAINER_NAME \
-  -e POSTGRES_USER="postgres" \
+docker run -d \
+  --name "$DB_CONTAINER_NAME" \
+  -e POSTGRES_USER="$DB_USER" \
   -e POSTGRES_PASSWORD="$DB_PASSWORD" \
   -e POSTGRES_DB="$DB_NAME" \
-  -p "$DB_PORT":5432 \
-  docker.io/postgres && echo "Database container '$DB_CONTAINER_NAME' was successfully created"
+  -v "${DB_CONTAINER_NAME}-data:/var/lib/postgresql/data" \
+  -p "${DB_PORT}:5432" \
+  postgres:16-alpine >/dev/null
+
+echo "Waiting for PostgreSQL to be ready..."
+until docker exec "$DB_CONTAINER_NAME" pg_isready -U "$DB_USER" -d "$DB_NAME" >/dev/null 2>&1; do
+  sleep 0.5
+done
+
+echo "Database container '$DB_CONTAINER_NAME' is running on port $DB_PORT"

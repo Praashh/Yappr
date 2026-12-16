@@ -10,7 +10,8 @@ export default function SignUpSSOCallbackPage() {
     <div className="flex flex-col items-center gap-3 text-sm text-stone-400">
       <p>Completing sign-up...</p>
       <HandleSSOCallback
-        navigateToApp={({ decorateUrl }) => {
+        navigateToApp={async ({ decorateUrl }) => {
+          await fetch("/api/auth/sync", { method: "POST" }).catch(() => undefined);
           const destination = decorateUrl("/practice");
           if (destination.startsWith("http")) {
             window.location.href = destination;

@@ -3,6 +3,7 @@ import superjson from "superjson";
 import { ZodError } from "zod";
 
 import type { db } from "~/server/db";
+import { ensureUser } from "~/server/api/ensure-user";
 
 export type TRPCContext = {
   db: typeof db;
@@ -52,9 +53,7 @@ export const protectedProcedure = t.procedure
       throw new TRPCError({ code: "UNAUTHORIZED" });
     }
 
-    const user = await ctx.db.user.findUnique({
-      where: { clerkId: ctx.clerkId },
-    });
+    const user = await ensureUser(ctx.clerkId);
 
     if (!user) {
       throw new TRPCError({
