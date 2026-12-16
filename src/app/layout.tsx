@@ -1,7 +1,7 @@
 import "~/styles/globals.css";
 
 import { type Metadata } from "next";
-import { Geist } from "next/font/google";
+import { Anybody, Figtree } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 
 import { TRPCReactProvider } from "~/trpc/react";
@@ -9,13 +9,21 @@ import { TRPCReactProvider } from "~/trpc/react";
 export const metadata: Metadata = {
   title: "Yappr — AI Speaking Coach",
   description:
-    "Practice speaking confidently in real-life scenarios with AI coaching",
+    "Pick a real-life situation, have the conversation out loud, and see how to say it better next time.",
   icons: [{ rel: "icon", url: "/favicon.ico" }],
 };
 
-const geist = Geist({
+const figtree = Figtree({
   subsets: ["latin"],
-  variable: "--font-geist-sans",
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-figtree",
+});
+
+const anybody = Anybody({
+  subsets: ["latin"],
+  weight: "variable",
+  axes: ["wdth"],
+  variable: "--font-anybody",
 });
 
 export default function RootLayout({
@@ -23,8 +31,8 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <ClerkProvider>
-      <html lang="en" className={`${geist.variable} dark`}>
-        <body className="min-h-screen bg-stone-950 text-stone-100 antialiased">
+      <html lang="en" className={`${figtree.variable} ${anybody.variable}`}>
+        <body className="min-h-screen bg-[#FFB0CE] font-sans text-[#3B0A1E] antialiased">
           <TRPCReactProvider>{children}</TRPCReactProvider>
         </body>
       </html>

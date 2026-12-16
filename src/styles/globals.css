@@ -1,6 +1,145 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif,
-    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-sans: var(--font-figtree), "Figtree", "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-anybody), "Anybody", "Arial Black", sans-serif;
+
+  --color-ink: #3B0A1E;
+  --color-lip: #D4220E;
+  --color-pink: #FFB0CE;
+  --color-blush: #FFEDF3;
+  --color-butter: #FFD64A;
+  --color-sky: #A5DAF2;
+}
+
+.font-display {
+  font-family: var(--font-anybody), "Anybody", "Arial Black", sans-serif;
+}
+
+.cta {
+  transition: scale 0.2s;
+}
+.cta:hover {
+  scale: 1.04;
+}
+.cta:active {
+  scale: 0.98;
+}
+.cta-dark:hover {
+  color: #fff;
+}
+.cta-light:hover {
+  color: #3B0A1E;
+}
+
+.say {
+  display: inline-block;
+  animation: say 0.62s ease-in-out both;
+}
+@keyframes say {
+  0%,
+  100% {
+    font-stretch: 100%;
+  }
+  45% {
+    font-stretch: 138%;
+  }
+}
+
+.pick {
+  transition:
+    font-stretch 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2),
+    color 0.2s;
+}
+.pick:hover {
+  color: #fff !important;
+}
+
+.score {
+  transition: font-stretch 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+
+.talking .bar,
+.playing .bar,
+.mb {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: yappr-bar 0.5s ease-in-out infinite alternate;
+}
+.playing .bar {
+  animation-duration: 0.45s;
+}
+@keyframes yappr-bar {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1.05);
+  }
+}
+
+.pop {
+  animation: yappr-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+@keyframes yappr-pop {
+  from {
+    transform: translateY(-8px);
+    opacity: 0;
+  }
+}
+
+.mouth {
+  transition: scale 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+.mouth:hover {
+  scale: 1.04;
+}
+.mouth:active {
+  scale: 0.96;
+}
+.lip {
+  transition: d 0.18s ease-out;
+}
+.plain:hover {
+  text-decoration: underline !important;
+}
+
+.yappr-focus-dark a:focus-visible,
+.yappr-focus-dark button:focus-visible {
+  outline: 4px solid #A5DAF2;
+  outline-offset: 3px;
+  border-radius: 999px;
+}
+
+.yappr-focus-light a:focus-visible,
+.yappr-focus-light button:focus-visible,
+.yappr-focus-light input:focus-visible {
+  outline: 4px solid #1F7FB0;
+  outline-offset: 3px;
+}
+
+@media (max-width: 900px) {
+  .wide-only {
+    display: none !important;
+  }
+  .stagger {
+    margin-top: 0 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .say,
+  .pop,
+  .talking .bar,
+  .playing .bar,
+  .mb {
+    animation: none !important;
+  }
+  .pick,
+  .score,
+  .cta,
+  .mouth,
+  .lip {
+    transition: none !important;
+  }
 }
