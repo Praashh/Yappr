@@ -39,7 +39,7 @@ function ScoreRing({
           strokeDashoffset={offset}
           strokeLinecap="round"
           transform="rotate(-90 48 48)"
-          className="transition-all duration-1000"
+          className="transition-[stroke-dashoffset] duration-1000"
         />
         <text
           x="48"

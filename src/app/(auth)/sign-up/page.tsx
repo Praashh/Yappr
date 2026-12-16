@@ -114,19 +114,19 @@ function VerifyEmailStep({ email }: { email: string }) {
 
       <form onSubmit={handleVerify} className="flex flex-col gap-5">
         <div className="flex gap-2" onPaste={handleOtpPaste}>
-          {otp.map((digit, i) => (
+          {([0, 1, 2, 3, 4, 5] as const).map((pos) => (
             <input
-              key={`otp-${i}`}
+              key={pos}
               ref={(el) => {
-                otpRefs.current[i] = el;
+                otpRefs.current[pos] = el;
               }}
               type="text"
               inputMode="numeric"
               maxLength={1}
-              value={digit}
-              onChange={(e) => handleOtpChange(i, e.target.value)}
-              onKeyDown={(e) => handleOtpKeyDown(i, e)}
-              aria-label={`Verification digit ${i + 1}`}
+              value={otp[pos]}
+              onChange={(e) => handleOtpChange(pos, e.target.value)}
+              onKeyDown={(e) => handleOtpKeyDown(pos, e)}
+              aria-label={`Verification digit ${pos + 1}`}
               className="h-14 w-12 rounded-[14px] border-2 border-[#3B0A1E] bg-white text-center text-[20px] font-bold text-[#3B0A1E]"
             />
           ))}

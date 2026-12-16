@@ -208,6 +208,7 @@ function buildShownTurns(
     const words = plain(t.y || t.said || "").split(" ");
     const last = i === turnIdx;
     return {
+      turnIndex: i,
       text: last
         ? words.slice(0, Math.max(1, stepCount)).join(" ")
         : words.join(" "),
@@ -516,7 +517,7 @@ function LivePhase({
   btnFg,
   onEndReview,
 }: {
-  shownTurns: { text: string; side: "flex-start" | "flex-end"; bg: string; radius: string; fix: boolean; better: string }[];
+  shownTurns: { turnIndex: number; text: string; side: "flex-start" | "flex-end"; bg: string; radius: string; fix: boolean; better: string }[];
   btnBg: string;
   btnFg: string;
   onEndReview: () => void;
@@ -524,9 +525,9 @@ function LivePhase({
   return (
     <div className="flex flex-1 flex-col justify-between gap-7 pt-7">
       <div className="mx-auto flex w-full max-w-[720px] flex-col gap-4">
-        {shownTurns.map((t, idx) => (
+        {shownTurns.map((t) => (
           <div
-            key={`turn-${idx}`}
+            key={t.turnIndex}
             className="flex max-w-[86%] flex-col gap-2.5"
             style={{ alignSelf: t.side, alignItems: t.side }}
           >
@@ -589,9 +590,9 @@ function ReviewPhase({
         Here&apos;s a better way to say it
       </h1>
 
-      {reviewItems.map((r, idx) => (
+      {reviewItems.map((r) => (
         <div
-          key={`review-${idx}`}
+          key={r.better}
           className="grid gap-x-12 gap-y-6"
           style={{
             gridTemplateColumns:

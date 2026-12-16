@@ -19,6 +19,7 @@ function formatCountdown(seconds: number) {
 }
 
 interface TranscriptEntry {
+  id: string;
   role: "USER" | "AGENT";
   text: string;
   timestamp: number;
@@ -71,6 +72,7 @@ function TalkRoom({
           setTranscript((prev) => [
             ...prev,
             {
+              id: crypto.randomUUID(),
               role: (data.role?.toUpperCase() === "USER" ? "USER" : "AGENT") as
                 | "USER"
                 | "AGENT",
@@ -143,9 +145,9 @@ function TalkRoom({
             Transcript will appear here as you talk...
           </p>
         )}
-        {transcript.map((entry, i) => (
+        {transcript.map((entry) => (
           <div
-            key={i}
+            key={entry.id}
             className={`mb-3 ${entry.role === "USER" ? "text-right" : "text-left"}`}
           >
             <span
