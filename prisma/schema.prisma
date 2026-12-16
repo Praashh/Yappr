@@ -38,10 +38,9 @@ model User {
     lastName        String? @map("last_name")
     profileImageUrl String? @map("profile_image_url")
 
-    // Subscription / billing fields (Dodo Payments)
+    // Subscription / billing fields
     subscriptionPlan      String    @default("free") @map("subscription_plan")
     subscriptionId        String?   @map("subscription_id")
-    dodoCustId            String?   @map("dodo_customer_id")
     subscriptionStatus    String?   @map("subscription_status")
     subscriptionStartedAt DateTime? @map("subscription_started_at")
     subscriptionEndsAt    DateTime? @map("subscription_ends_at")
@@ -109,15 +108,16 @@ model Feedback {
 }
 
 model Payment {
-    id             String        @id @default(cuid())
-    userId         Int           @map("user_id")
-    dodoPaymentId  String        @unique @map("dodo_payment_id")
-    type           PaymentType
-    amount         Int
-    currency       String
-    status         PaymentStatus
-    secondsGranted Int           @map("seconds_granted")
-    createdAt      DateTime      @default(now()) @map("created_at")
+    id                     String        @id @default(cuid())
+    userId                 Int           @map("user_id")
+    stripeSessionId        String        @unique @map("stripe_session_id")
+    stripePaymentIntentId  String?       @map("stripe_payment_intent_id")
+    type                   PaymentType
+    amount                 Int
+    currency               String
+    status                 PaymentStatus
+    secondsGranted         Int           @map("seconds_granted")
+    createdAt              DateTime      @default(now()) @map("created_at")
 
     user User @relation(fields: [userId], references: [id])
 

@@ -14,7 +14,7 @@ AI speaking coach that helps people practice speaking confidently in real-life s
 - **AI Scoring:** Groq SDK (`llama-3.3-70b-versatile`)
 - **Speech-to-Text:** Sarvam AI (`en-IN`)
 - **Text-to-Speech:** Browser SpeechSynthesis API
-- **Payments:** DodoPayments
+- **Payments:** Stripe (test mode)
 - **Share Cards:** html-to-image
 - **Package Manager:** bun
 
@@ -28,7 +28,7 @@ src/
 │   ├── (public)/        # Landing, pricing
 │   ├── api/
 │   │   ├── trpc/        # tRPC handler
-│   │   ├── webhooks/    # Clerk + Dodo webhook handlers
+│   │   ├── webhooks/    # Clerk + Stripe webhook handlers
 │   │   ├── stt/         # Sarvam STT proxy
 │   │   └── score/       # Groq scoring endpoint
 │   └── layout.tsx       # Root layout (ClerkProvider + TRPCReactProvider)
@@ -91,5 +91,6 @@ bun run typecheck # Run tsc --noEmit
 All validated in `src/env.js`. See `.env.example` for the full list. Key ones:
 - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SECRET`
 - `GROQ_API_KEY`, `SARVAM_API_KEY`
-- `DODO_API_KEY`, `DODO_WEBHOOK_SECRET`
+- `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_WEEK_PASS_PRICE_ID`, `STRIPE_TOP_UP_PRICE_ID`
+- `NEXT_PUBLIC_APP_URL`
 - `DATABASE_URL`

@@ -10,7 +10,7 @@ AI speaking coach that helps people practice speaking confidently in real-life s
 - **Styling:** Tailwind CSS v4 (`@import "tailwindcss"` + `@theme` in `src/styles/globals.css`)
 - **Fonts:** `Figtree` (body) and `Anybody` (variable `wdth` axis 50–150, keep `>= 72%`) via `next/font/google`
 - **Auth:** Clerk v7 (`@clerk/nextjs` v7.15+) — Google OAuth + email/password
-- **Payments:** DodoPayments (`src/lib/payments/dodo.ts`, `/api/checkout`, `/api/webhooks/dodo`)
+- **Payments:** Stripe (`src/lib/payments/stripe.ts`, `/api/webhooks/stripe`)
 - **Package Manager:** `bun`
 
 ## Project Structure
@@ -26,9 +26,8 @@ src/
 │   ├── (public)/checkout/     # Checkout success page
 │   ├── api/
 │   │   ├── auth/sync/         # POST: syncs Clerk user to DB
-│   │   ├── checkout/          # DodoPayments checkout
 │   │   ├── trpc/[trpc]/       # tRPC fetch handler
-│   │   └── webhooks/          # Clerk + Dodo webhook handlers
+│   │   └── webhooks/          # Clerk + Stripe webhook handlers
 │   ├── layout.tsx             # Root layout (ClerkProvider + TRPCReactProvider + fonts)
 │   └── page.tsx               # Landing page
 ├── components/
@@ -36,7 +35,7 @@ src/
 │   ├── practice/              # PracticeClient, MouthButton
 │   └── ui/                    # GoogleOAuthButton
 ├── hooks/                     # use-live-timer, use-mic-recorder
-├── lib/payments/              # DodoPayments client/helpers
+├── lib/payments/              # Stripe client singleton
 ├── server/
 │   ├── api/
 │   │   ├── context.ts         # tRPC context (db + clerkId)

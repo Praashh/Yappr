@@ -100,9 +100,13 @@ export default function PricingPage() {
           ))}
         </div>
 
-        <p className="mt-8 text-center text-xs text-stone-600">
-          Payments processed securely by Dodo Payments. All times stored in
-          seconds.
+        <p className="mt-6 text-center text-xs text-stone-500">
+          Test mode: use card{" "}
+          <span className="font-mono text-stone-400">4242 4242 4242 4242</span>
+          , any future expiry, any CVC.
+        </p>
+        <p className="mt-2 text-center text-xs text-stone-600">
+          Payments processed securely by Stripe. All times stored in seconds.
         </p>
       </main>
     </div>

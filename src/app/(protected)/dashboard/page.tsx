@@ -1,6 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { api } from "~/trpc/react";
 import type { Category } from "~/lib/scenarios";
@@ -35,9 +36,35 @@ function formatDate(date: Date | string) {
 }
 
 export default function DashboardPage() {
+  return (
+    <Suspense>
+      <DashboardContent />
+    </Suspense>
+  );
+}
+
+function DashboardContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { signOut } = useAuth();
+  const utils = api.useUtils();
   const userQuery = api.user.me.useQuery();
+
+  // Show toast and refetch after payment redirect
+  const [paidToast, setPaidToast] = useState(false);
+  useEffect(() => {
+    if (searchParams.get("paid") !== "1") return;
+    setPaidToast(true);
+    // Refetch a few times so the webhook has time to arrive
+    const timers = [1000, 3000, 6000].map((ms) =>
+      setTimeout(() => utils.user.me.invalidate(), ms),
+    );
+    // Clear the query param without a full reload
+    const url = new URL(window.location.href);
+    url.searchParams.delete("paid");
+    window.history.replaceState({}, "", url.pathname);
+    return () => timers.forEach(clearTimeout);
+  }, [searchParams, utils]);
   const scenariosQuery = api.scenario.list.useQuery();
   const conversationsQuery = api.conversation.list.useQuery();
   const startMutation = api.conversation.start.useMutation({
@@ -76,6 +103,18 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-ink text-stone-100">
+      {/* Payment success toast */}
+      {paidToast && (
+        <div className="fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-xl bg-green-600/90 px-5 py-3 text-sm font-medium text-white shadow-lg backdrop-blur">
+          Payment received, minutes added!
+          <button
+            onClick={() => setPaidToast(false)}
+            className="ml-3 opacity-70 hover:opacity-100"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {/* Header */}
       <header className="flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-8">
         <h1 className="font-display text-2xl font-bold tracking-tight text-pink">
