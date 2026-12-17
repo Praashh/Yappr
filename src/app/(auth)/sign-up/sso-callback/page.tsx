@@ -12,7 +12,7 @@ export default function SignUpSSOCallbackPage() {
       <HandleSSOCallback
         navigateToApp={async ({ decorateUrl }) => {
           await fetch("/api/auth/sync", { method: "POST" }).catch(() => undefined);
-          const destination = decorateUrl("/practice");
+          const destination = decorateUrl("/dashboard");
           if (destination.startsWith("http")) {
             window.location.href = destination;
             return;

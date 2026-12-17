@@ -7,6 +7,7 @@ import { api } from "~/trpc/react";
 import { Paywall } from "~/components/Paywall";
 import type { PaywallReason } from "~/components/Paywall";
 import { PLANS } from "~/lib/plans";
+import { LEARN_PATH, getStepBySlug, getStepIndex } from "~/lib/learn-path";
 
 function ScoreRing({
   label,
@@ -23,32 +24,14 @@ function ScoreRing({
   return (
     <div className="flex flex-col items-center">
       <svg width="96" height="96" viewBox="0 0 96 96">
+        <circle cx="48" cy="48" r="40" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="6" />
         <circle
-          cx="48"
-          cy="48"
-          r="40"
-          fill="none"
-          stroke="rgba(255,255,255,0.1)"
-          strokeWidth="6"
-        />
-        <circle
-          cx="48"
-          cy="48"
-          r="40"
-          fill="none"
-          stroke={color}
-          strokeWidth="6"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          strokeLinecap="round"
-          transform="rotate(-90 48 48)"
+          cx="48" cy="48" r="40" fill="none" stroke={color} strokeWidth="6"
+          strokeDasharray={circumference} strokeDashoffset={offset}
+          strokeLinecap="round" transform="rotate(-90 48 48)"
           className="transition-[stroke-dashoffset] duration-1000"
         />
-        <text
-          x="48"
-          y="48"
-          textAnchor="middle"
-          dominantBaseline="central"
+        <text x="48" y="48" textAnchor="middle" dominantBaseline="central"
           className="fill-stone-100 font-display text-xl font-bold"
         >
           {score}
@@ -72,9 +55,7 @@ function ConversationContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const scoreCardRef = useRef<HTMLDivElement>(null);
-  const [paywallReason, setPaywallReason] = useState<PaywallReason | null>(
-    null,
-  );
+  const [paywallReason, setPaywallReason] = useState<PaywallReason | null>(null);
 
   const userQuery = api.user.me.useQuery();
   const conversationQuery = api.conversation.get.useQuery(
@@ -95,7 +76,7 @@ function ConversationContent() {
   const user = userQuery.data;
   const noMinutesLeft = user ? user.secondsRemaining <= 0 || !user.planActive : false;
 
-  // Auto-open paywall ~1.5s after feedback appears if ?paywall= is set
+  // Auto-open paywall
   const paywallParam = searchParams.get("paywall") as PaywallReason | null;
   const autoOpenedRef = useRef(false);
   useEffect(() => {
@@ -139,14 +120,20 @@ function ConversationContent() {
 
   const isGenerating = conversation.status === "ENDED" && !feedback;
 
+  // LEARN mode: check step completion
+  const isLearnMode = conversation.mode === "LEARN";
+  const step = isLearnMode ? getStepBySlug(conversation.scenario) : null;
+  const stepIdx = isLearnMode ? getStepIndex(conversation.scenario) : -1;
+  const nextStep = isLearnMode && stepIdx >= 0 && stepIdx < LEARN_PATH.length - 1
+    ? LEARN_PATH[stepIdx + 1]
+    : null;
+  const passScore = step?.passScore ?? 70;
+  const stepPassed = feedback ? feedback.overallScore >= passScore : false;
+
   return (
     <div className="min-h-screen bg-ink text-stone-100">
-      {/* Paywall modal */}
       {paywallReason && (
-        <Paywall
-          reason={paywallReason}
-          onClose={() => setPaywallReason(null)}
-        />
+        <Paywall reason={paywallReason} onClose={() => setPaywallReason(null)} />
       )}
 
       <header className="flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-8">
@@ -154,95 +141,116 @@ function ConversationContent() {
           onClick={() => router.push("/dashboard")}
           className="text-sm text-stone-400 transition hover:text-stone-200"
         >
-          \u2190 Dashboard
+          &larr; Dashboard
         </button>
         <span className="font-display text-lg font-bold text-pink">Yappr</span>
         <div className="w-16" />
       </header>
 
       <main className="mx-auto max-w-2xl px-4 py-8 sm:px-8">
-        <h2 className="mb-1 font-display text-2xl font-bold text-pink">
+        <h2 className="mb-1 font-display text-2xl font-bold capitalize text-pink">
           {conversation.scenario.replace(/-/g, " ")}
         </h2>
         <p className="mb-8 text-sm text-stone-500">
+          <span className="rounded bg-white/10 px-1.5 py-0.5 text-xs">
+            {conversation.mode === "LEARN" ? "Learn" : "Practice"}
+          </span>
+          {" "}&middot;{" "}
           {conversation.durationSeconds > 0
             ? `${Math.floor(conversation.durationSeconds / 60)}m ${conversation.durationSeconds % 60}s`
             : ""}{" "}
-          \u00B7 {conversation.language.toUpperCase()}
+          &middot; {conversation.language.toUpperCase()}
         </p>
 
-        {/* Feedback loading */}
+        {/* Loading feedback */}
         {isGenerating && (
           <div className="mb-8 rounded-2xl bg-white/5 p-8 text-center">
             <div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-2 border-butter border-t-transparent" />
             <p className="text-stone-400">Generating your feedback...</p>
-            <p className="text-xs text-stone-600">
-              This usually takes a few seconds
-            </p>
+            <p className="text-xs text-stone-600">This usually takes a few seconds</p>
           </div>
         )}
 
         {/* Score card */}
         {feedback && (
           <>
-            <div
-              ref={scoreCardRef}
-              className="mb-6 rounded-2xl bg-white/5 p-6 backdrop-blur"
-            >
-              {/* Overall score */}
+            <div ref={scoreCardRef} className="mb-6 rounded-2xl bg-white/5 p-6 backdrop-blur">
               <div className="mb-6 text-center">
-                <p className="text-sm font-medium text-stone-400">
-                  Overall Score
-                </p>
+                <p className="text-sm font-medium text-stone-400">Overall Score</p>
                 <p className="font-display text-6xl font-bold text-butter">
                   {feedback.overallScore}
                 </p>
               </div>
 
-              {/* Sub-scores */}
               <div className="mb-6 flex justify-center gap-6">
-                <ScoreRing
-                  label="Fluency"
-                  score={feedback.fluencyScore}
-                  color="#A5DAF2"
-                />
-                <ScoreRing
-                  label="Grammar"
-                  score={feedback.grammarScore}
-                  color="#FFD64A"
-                />
-                <ScoreRing
-                  label="Clarity"
-                  score={feedback.clarityScore}
-                  color="#FFB0CE"
-                />
+                <ScoreRing label="Fluency" score={feedback.fluencyScore} color="#A5DAF2" />
+                <ScoreRing label="Grammar" score={feedback.grammarScore} color="#FFD64A" />
+                <ScoreRing label="Clarity" score={feedback.clarityScore} color="#FFB0CE" />
               </div>
 
-              {/* Filler words */}
               <div className="mb-4 text-center">
                 <span className="text-sm text-stone-400">Filler words: </span>
-                <span className="font-semibold text-lip">
-                  {feedback.fillerWordCount}
-                </span>
+                <span className="font-semibold text-lip">{feedback.fillerWordCount}</span>
               </div>
 
-              {/* Branding for share image */}
               <p className="text-center text-xs text-stone-600">
-                yappr.app \u2014 AI Speaking Coach
+                yappr.app &mdash; AI Speaking Coach
               </p>
             </div>
 
-            {/* Share button */}
+            {/* Share */}
             <div className="mb-8 text-center">
               <button
                 onClick={handleShare}
                 className="cta rounded-full bg-white/10 px-5 py-2 text-sm font-medium text-stone-200 transition hover:bg-white/20"
               >
-                \uD83D\uDCF8 Share score card
+                Share score card
               </button>
             </div>
 
-            {/* Keep practising CTA — shown when user has no minutes */}
+            {/* LEARN mode: step complete or retry (C14) */}
+            {isLearnMode && (
+              <div className="mb-8 rounded-2xl bg-white/5 p-5 text-center">
+                {stepPassed ? (
+                  <>
+                    <p className="mb-2 text-lg font-bold text-green-400">
+                      Step complete!
+                    </p>
+                    {nextStep ? (
+                      <>
+                        <p className="mb-3 text-sm text-stone-400">
+                          Next: {nextStep.title}
+                        </p>
+                        <button
+                          onClick={() => router.push("/coach")}
+                          className="cta rounded-full bg-butter px-6 py-2.5 font-semibold text-ink"
+                        >
+                          Continue learning
+                        </button>
+                      </>
+                    ) : (
+                      <p className="text-sm text-stone-400">
+                        You&apos;ve completed all steps! Try Practice mode for more.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <p className="mb-2 text-sm text-stone-400">
+                      Score {passScore}+ to unlock the next step
+                    </p>
+                    <button
+                      onClick={() => router.push("/coach")}
+                      className="cta rounded-full bg-lip px-6 py-2.5 font-semibold text-white"
+                    >
+                      Try again
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Paywall if 0 seconds */}
             {noMinutesLeft && (
               <div className="mb-8 rounded-2xl bg-lip/10 p-5 text-center ring-2 ring-lip/40">
                 <p className="mb-1 font-semibold text-stone-100">
@@ -254,9 +262,7 @@ function ConversationContent() {
                 </p>
                 <button
                   onClick={() =>
-                    setPaywallReason(
-                      user?.planActive ? "out_of_minutes" : "plan_expired",
-                    )
+                    setPaywallReason(user?.planActive ? "out_of_minutes" : "plan_expired")
                   }
                   className="cta rounded-full bg-lip px-6 py-2.5 font-semibold text-white"
                 >
@@ -267,9 +273,7 @@ function ConversationContent() {
 
             {/* Coaching tips */}
             <section className="mb-8">
-              <h3 className="mb-3 font-display text-lg font-bold text-sky">
-                Coaching tips
-              </h3>
+              <h3 className="mb-3 font-display text-lg font-bold text-sky">Coaching tips</h3>
               <div className="rounded-xl bg-white/5 p-5 text-sm leading-relaxed text-stone-300">
                 {feedback.summary}
               </div>
@@ -295,12 +299,9 @@ function ConversationContent() {
             </h3>
             <div className="space-y-3 rounded-xl bg-white/5 p-5">
               {messages.map((m) => (
-                <div
-                  key={m.id}
-                  className={`${m.role === "USER" ? "text-right" : "text-left"}`}
-                >
+                <div key={m.id} className={m.role === "USER" ? "text-right" : "text-left"}>
                   <span className="mb-0.5 block text-xs font-medium text-stone-500">
-                    {m.role === "USER" ? "You" : "Agent"}
+                    {m.role === "USER" ? "You" : "Tutor"}
                   </span>
                   <span
                     className={`inline-block max-w-[85%] rounded-2xl px-4 py-2 text-sm ${
@@ -311,6 +312,11 @@ function ConversationContent() {
                   >
                     {m.content}
                   </span>
+                  {m.role === "AGENT" && m.translation && (
+                    <p className="mt-0.5 text-xs text-stone-500 italic">
+                      {m.translation}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>
@@ -320,7 +326,7 @@ function ConversationContent() {
         {/* Actions */}
         <div className="mt-8 flex justify-center gap-3">
           <button
-            onClick={() => router.push("/dashboard")}
+            onClick={() => router.push("/coach")}
             className="cta rounded-full bg-white/10 px-5 py-2 text-sm font-medium text-stone-200"
           >
             New conversation

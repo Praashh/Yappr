@@ -37,7 +37,7 @@ function getStatusConfig(status: string | null) {
         title: "Payment Successful!",
         description:
           "Your payment has been processed. You're all set to start practicing.",
-        linkHref: "/practice",
+        linkHref: "/dashboard",
         linkLabel: "Start Practicing",
       };
     case "pending":
@@ -47,7 +47,7 @@ function getStatusConfig(status: string | null) {
         title: "Payment Pending",
         description:
           "Your payment is being processed. This may take a moment. You can start practicing while we confirm.",
-        linkHref: "/practice",
+        linkHref: "/dashboard",
         linkLabel: "Go to Practice",
       };
     case "failed":
@@ -74,7 +74,7 @@ function getStatusConfig(status: string | null) {
         title: "Unknown Status",
         description:
           "We couldn't determine the status of your payment. If you were charged, your access will be updated shortly.",
-        linkHref: "/practice",
+        linkHref: "/dashboard",
         linkLabel: "Go to Practice",
       };
   }

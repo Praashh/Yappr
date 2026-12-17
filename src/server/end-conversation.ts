@@ -3,12 +3,15 @@ import "server-only";
 import { db } from "~/server/db";
 import { generateFeedback } from "~/lib/scoring";
 import { getScenarioBySlug } from "~/lib/scenarios";
+import { getStepBySlug } from "~/lib/learn-path";
+import { getLanguageName } from "~/lib/languages";
 
 /**
  * Ends a conversation idempotently.
  * - Flips status from ACTIVE → ENDED (if already ENDED, returns early).
  * - Calculates duration, deducts seconds from the user.
  * - Generates feedback via Groq (skipped if < 2 user messages).
+ * - For LEARN mode: updates LearningProgress (keeps best score, marks complete if >= passScore).
  */
 export async function endConversation(conversationId: string) {
   const now = new Date();
@@ -71,12 +74,15 @@ export async function endConversation(conversationId: string) {
 
   // Generate feedback (non-blocking — ending must never fail because of feedback)
   try {
-    const scenario = getScenarioBySlug(conversation.scenario);
-    const scenarioTitle = scenario?.title ?? conversation.scenario;
+    const scenarioTitle =
+      conversation.mode === "LEARN"
+        ? (getStepBySlug(conversation.scenario)?.title ?? conversation.scenario)
+        : (getScenarioBySlug(conversation.scenario)?.title ?? conversation.scenario);
 
     const feedback = await generateFeedback(
       scenarioTitle,
-      conversation.language,
+      getLanguageName(conversation.language),
+      getLanguageName(conversation.nativeLanguage),
       conversation.messages.map((m) => ({
         role: m.role,
         content: m.content,
@@ -90,6 +96,50 @@ export async function endConversation(conversationId: string) {
           ...feedback,
         },
       });
+
+      // For LEARN mode: update LearningProgress
+      if (conversation.mode === "LEARN") {
+        const step = getStepBySlug(conversation.scenario);
+        if (step) {
+          const existing = await db.learningProgress.findUnique({
+            where: {
+              userId_language_stepSlug: {
+                userId: conversation.userId,
+                language: conversation.language,
+                stepSlug: conversation.scenario,
+              },
+            },
+          });
+
+          const newBest = Math.max(
+            existing?.bestScore ?? 0,
+            feedback.overallScore,
+          );
+          const isNowComplete =
+            feedback.overallScore >= step.passScore && !existing?.completedAt;
+
+          await db.learningProgress.upsert({
+            where: {
+              userId_language_stepSlug: {
+                userId: conversation.userId,
+                language: conversation.language,
+                stepSlug: conversation.scenario,
+              },
+            },
+            create: {
+              userId: conversation.userId,
+              language: conversation.language,
+              stepSlug: conversation.scenario,
+              bestScore: feedback.overallScore,
+              completedAt: feedback.overallScore >= step.passScore ? now : null,
+            },
+            update: {
+              bestScore: newBest,
+              ...(isNowComplete ? { completedAt: now } : {}),
+            },
+          });
+        }
+      }
     } else {
       console.error(
         `[END_CONVERSATION] Failed to generate feedback for ${conversationId}`,

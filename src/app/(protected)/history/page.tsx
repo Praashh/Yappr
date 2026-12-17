@@ -32,7 +32,7 @@ export default function HistoryPage() {
           onClick={() => router.push("/dashboard")}
           className="text-sm text-stone-400 transition hover:text-stone-200"
         >
-          ← Dashboard
+          &larr; Dashboard
         </button>
         <span className="font-display text-lg font-bold text-pink">Yappr</span>
         <div className="w-16" />
@@ -51,7 +51,7 @@ export default function HistoryPage() {
           <div className="rounded-2xl bg-white/5 p-8 text-center">
             <p className="text-stone-400">No conversations yet.</p>
             <button
-              onClick={() => router.push("/dashboard")}
+              onClick={() => router.push("/coach")}
               className="cta mt-4 rounded-full bg-lip px-6 py-2 text-sm font-semibold text-white"
             >
               Start your first conversation
@@ -63,13 +63,7 @@ export default function HistoryPage() {
           {conversations.map((c) => (
             <button
               key={c.id}
-              onClick={() =>
-                router.push(
-                  c.status === "ENDED"
-                    ? `/conversation/${c.id}`
-                    : `/talk/${c.id}`,
-                )
-              }
+              onClick={() => router.push(`/conversation/${c.id}`)}
               className="flex w-full items-center justify-between rounded-xl bg-white/5 px-5 py-4 text-left transition hover:bg-white/10"
             >
               <div>
@@ -77,8 +71,12 @@ export default function HistoryPage() {
                   {c.scenario.replace(/-/g, " ")}
                 </p>
                 <p className="text-sm text-stone-500">
-                  {formatDate(c.startedAt)} · {formatTime(c.durationSeconds)}
-                  {c.language !== "en" && ` · ${c.language.toUpperCase()}`}
+                  <span className="rounded bg-white/10 px-1.5 py-0.5 text-xs">
+                    {c.mode === "LEARN" ? "Learn" : "Practice"}
+                  </span>
+                  {" "}&middot;{" "}
+                  {formatDate(c.startedAt)} &middot; {formatTime(c.durationSeconds)}
+                  {c.language !== "en" && ` \u00B7 ${c.language.toUpperCase()}`}
                 </p>
               </div>
               <div className="flex items-center gap-3">

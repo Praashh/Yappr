@@ -13,14 +13,6 @@ const SCENES = [
     better: "Hi, could I have a coffee and a slice of that cake, please?",
   },
   {
-    name: "Job interview",
-    role: "Yappr as the interviewer",
-    ask: "Tell me about a time you fixed a problem at work.",
-    said: "*So,* *um,* our orders was late and I, *like,* made a list.",
-    better:
-      "Our orders were running late, so I made a list to keep track of them.",
-  },
-  {
     name: "Hotel check-in",
     role: "Yappr as the receptionist",
     ask: "Welcome! Do you have a reservation with us?",
@@ -28,18 +20,25 @@ const SCENES = [
     better: "Yes, I\u2019ve booked a room for two nights.",
   },
   {
+    name: "Taking a taxi",
+    role: "Yappr as the driver",
+    ask: "Where are you headed?",
+    said: "*Uh,* I want to go, *like,* to the train, *um,* station.",
+    better: "Could you take me to the train station, please?",
+  },
+  {
     name: "Small talk",
-    role: "Yappr as a neighbour",
+    role: "Yappr as a new friend",
     ask: "Did you get up to anything nice this weekend?",
     said: "*Uh,* not much, I just, *um,* go to, *like,* the market.",
     better: "Not much, I just went to the market. How about you?",
   },
   {
-    name: "Work meeting",
-    role: "Yappr as your manager",
-    ask: "Where are we with the launch?",
-    said: "*So,* *uh,* I think we\u2019re, *like,* nearly ready.",
-    better: "We\u2019re nearly ready to launch.",
+    name: "At the pharmacy",
+    role: "Yappr as the pharmacist",
+    ask: "Hi, how can I help you today?",
+    said: "*Um,* I have, *like,* a headache and, *uh,* my throat hurts.",
+    better: "I have a headache and a sore throat. What would you recommend?",
   },
 ] as const;
 
@@ -1207,7 +1206,7 @@ function ClosingCtaSection({ startHref }: { startHref: string }) {
 
 export function LandingPage() {
   const { isSignedIn } = useAuth();
-  const startHref = isSignedIn ? "/practice" : "/sign-up";
+  const startHref = isSignedIn ? "/dashboard" : "/sign-up";
 
   const [sceneIdx, setSceneIdx] = useState(0);
   const [heard, setHeard] = useState(99);

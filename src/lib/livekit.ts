@@ -25,12 +25,12 @@ export async function createParticipantToken(
   return at.toJwt();
 }
 
-export async function dispatchAgent(
+export async function dispatchTranslatorAgent(
   roomName: string,
   metadata: Record<string, unknown>,
 ) {
   const client = new AgentDispatchClient(env.LIVEKIT_URL);
-  return client.createDispatch(roomName, "yappr-coach", {
+  return client.createDispatch(roomName, "yappr-translator", {
     metadata: JSON.stringify(metadata),
   });
 }

@@ -39,7 +39,7 @@ function VerifyEmailStep({ email }: { email: string }) {
       if (signUp.status === "complete") {
         await signUp.finalize();
         await fetch("/api/auth/sync", { method: "POST" }).catch(() => undefined);
-        router.push("/practice");
+        router.push("/dashboard");
       }
     } catch {
       setError("Verification failed. Please try again.");
@@ -185,7 +185,7 @@ export default function SignUpPage() {
     try {
       const { error } = await signUp.sso({
         strategy: "oauth_google",
-        redirectUrl: "/practice",
+        redirectUrl: "/dashboard",
         redirectCallbackUrl: "/sign-up/sso-callback",
       });
       if (error) {

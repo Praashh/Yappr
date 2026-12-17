@@ -1,27 +1,13 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { api } from "~/trpc/react";
 import { Paywall } from "~/components/Paywall";
 import type { PaywallReason } from "~/components/Paywall";
-import type { Category } from "~/lib/scenarios";
-import { PLANS } from "~/lib/plans";
-
-const CATEGORY_LABELS: Record<Category, string> = {
-  INTERVIEW: "Interview",
-  TRAVEL: "Travel",
-  DAILY: "Daily Life",
-  WORK: "Work",
-};
-
-const CATEGORY_COLORS: Record<Category, string> = {
-  INTERVIEW: "bg-sky",
-  TRAVEL: "bg-butter",
-  DAILY: "bg-pink",
-  WORK: "bg-blush",
-};
+import { PLANS, TRANSLATOR_RATE } from "~/lib/plans";
+import { getLanguageName } from "~/lib/languages";
 
 function formatTime(seconds: number) {
   const m = Math.floor(seconds / 60);
@@ -57,13 +43,22 @@ function DashboardContent() {
   const { signOut } = useAuth();
   const utils = api.useUtils();
   const userQuery = api.user.me.useQuery();
+  const conversationsQuery = api.conversation.list.useQuery();
 
-  const [paywallReason, setPaywallReason] = useState<PaywallReason | null>(
-    null,
-  );
-
-  // Show toast and refetch after payment redirect
+  const [paywallReason, setPaywallReason] = useState<PaywallReason | null>(null);
   const [paidToast, setPaidToast] = useState(false);
+
+  const user = userQuery.data;
+  const conversations = conversationsQuery.data ?? [];
+
+  // Redirect to onboarding if no language set
+  useEffect(() => {
+    if (user && !user.nativeLanguage) {
+      router.push("/onboarding");
+    }
+  }, [user, router]);
+
+  // Payment redirect toast
   useEffect(() => {
     if (searchParams.get("paid") !== "1") return;
     setPaidToast(true);
@@ -76,69 +71,29 @@ function DashboardContent() {
     return () => timers.forEach(clearTimeout);
   }, [searchParams, utils]);
 
-  const scenariosQuery = api.scenario.list.useQuery();
-  const conversationsQuery = api.conversation.list.useQuery();
-  const startMutation = api.conversation.start.useMutation({
-    onSuccess(data) {
-      sessionStorage.setItem(
-        `livekit_${data.conversationId}`,
-        JSON.stringify({
-          token: data.token,
-          serverUrl: data.serverUrl,
-          maxSeconds: data.maxSeconds,
-        }),
-      );
-      router.push(`/talk/${data.conversationId}`);
-    },
-    onError(err) {
-      if (err.message === "OUT_OF_TIME") {
-        // Open paywall instead of redirecting to pricing
-        const reason = getPaywallReason();
-        setPaywallReason(reason);
-      }
-    },
-  });
-
-  // Dev-only: reset seconds to 10 for testing
+  // Dev-only: reset seconds
   const resetMutation = api.user.devResetSeconds.useMutation({
     onSuccess() {
       utils.user.me.invalidate();
     },
   });
 
-  const user = userQuery.data;
-  const scenarios = scenariosQuery.data ?? [];
-  const conversations = conversationsQuery.data ?? [];
-
-  const getPaywallReason = useCallback((): PaywallReason => {
+  function getPaywallReason(): PaywallReason {
     if (!user) return "trial_ended";
     if (!user.planActive && user.planExpiresAt) return "plan_expired";
     if (user.secondsRemaining <= 0) return "out_of_minutes";
     return "trial_ended";
-  }, [user]);
-
-  function handleScenarioClick(slug: string) {
-    if (!user) return;
-    // If user has no time, show paywall instead of trying to start
-    if (user.secondsRemaining <= 0 || !user.planActive) {
-      setPaywallReason(getPaywallReason());
-      return;
-    }
-    startMutation.mutate({ scenario: slug });
   }
 
-  // Plan label for balance card
   function getPlanLabel(): string {
     if (!user) return "";
     if (!user.planActive) return "No active plan";
     if (!user.planExpiresAt) return "Free trial";
     const days = daysUntil(user.planExpiresAt);
-    // If user has <= 300 seconds and hasn't purchased, it's free trial
     if (user.secondsRemaining <= 300 && days <= 7) return "Free trial";
     return `Week Pass \u2014 expires in ${days} day${days !== 1 ? "s" : ""}`;
   }
 
-  // Progress bar percentage (of 2400 seconds = Week Pass total)
   const progressMax = PLANS.WEEK_PASS.seconds;
   const progressPct = user
     ? Math.min(100, (user.secondsRemaining / progressMax) * 100)
@@ -146,35 +101,16 @@ function DashboardContent() {
   const isLow = user ? user.secondsRemaining > 0 && user.secondsRemaining < 300 : false;
   const isEmpty = user ? user.secondsRemaining <= 0 || !user.planActive : false;
 
-  // Grouped scenarios
-  const grouped = scenarios.reduce<Record<string, typeof scenarios>>(
-    (acc, s) => {
-      const cat = s.category;
-      if (!acc[cat]) acc[cat] = [];
-      acc[cat].push(s);
-      return acc;
-    },
-    {},
-  );
-
   return (
     <div className="min-h-screen bg-ink text-stone-100">
-      {/* Paywall modal */}
       {paywallReason && (
-        <Paywall
-          reason={paywallReason}
-          onClose={() => setPaywallReason(null)}
-        />
+        <Paywall reason={paywallReason} onClose={() => setPaywallReason(null)} />
       )}
 
-      {/* Payment success toast */}
       {paidToast && (
         <div className="fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-xl bg-green-600/90 px-5 py-3 text-sm font-medium text-white shadow-lg backdrop-blur">
           Payment received, minutes added!
-          <button
-            onClick={() => setPaidToast(false)}
-            className="ml-3 opacity-70 hover:opacity-100"
-          >
+          <button onClick={() => setPaidToast(false)} className="ml-3 opacity-70 hover:opacity-100">
             Dismiss
           </button>
         </div>
@@ -182,15 +118,19 @@ function DashboardContent() {
 
       {/* Header */}
       <header className="flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-8">
-        <h1 className="font-display text-2xl font-bold tracking-tight text-pink">
-          Yappr
-        </h1>
+        <h1 className="font-display text-2xl font-bold tracking-tight text-pink">Yappr</h1>
         <div className="flex items-center gap-4">
           {user && (
             <span className="text-sm text-stone-400">
               {user.firstName ?? user.email}
             </span>
           )}
+          <button
+            onClick={() => router.push("/settings")}
+            className="rounded-full bg-white/10 px-3 py-1 text-sm transition hover:bg-white/20"
+          >
+            Settings
+          </button>
           <button
             onClick={() => signOut()}
             className="rounded-full bg-white/10 px-3 py-1 text-sm transition hover:bg-white/20"
@@ -214,28 +154,19 @@ function DashboardContent() {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex-1">
               <div className="mb-1 flex items-center gap-3">
-                <p className="text-sm font-medium text-stone-400">
-                  Time remaining
-                </p>
+                <p className="text-sm font-medium text-stone-400">Time remaining</p>
                 <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-medium text-stone-400">
                   {getPlanLabel()}
                 </span>
               </div>
-              <p
-                className={`font-display text-4xl font-bold ${
-                  isLow ? "text-lip" : "text-butter"
-                }`}
-              >
+              <p className={`font-display text-4xl font-bold ${isLow ? "text-lip" : "text-butter"}`}>
                 {user ? formatTime(user.secondsRemaining) : "\u2014"}
               </p>
 
-              {/* Progress bar */}
               {user && (
                 <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
                   <div
-                    className={`h-full rounded-full transition-all ${
-                      isLow ? "bg-lip" : "bg-butter"
-                    }`}
+                    className={`h-full rounded-full transition-all ${isLow ? "bg-lip" : "bg-butter"}`}
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
@@ -254,9 +185,7 @@ function DashboardContent() {
             <div className="flex flex-col gap-2">
               {isEmpty ? (
                 <button
-                  onClick={() =>
-                    setPaywallReason(getPaywallReason())
-                  }
+                  onClick={() => setPaywallReason(getPaywallReason())}
                   className="cta rounded-full bg-lip px-6 py-2.5 font-semibold text-white"
                 >
                   Get Week Pass
@@ -277,59 +206,58 @@ function DashboardContent() {
                 </button>
               )}
 
-              {/* Dev-only reset button */}
               {process.env.NODE_ENV !== "production" && (
                 <button
                   onClick={() => resetMutation.mutate()}
                   disabled={resetMutation.isPending}
                   className="rounded-full border border-dashed border-stone-700 px-4 py-1 text-xs text-stone-600 transition hover:border-stone-500 hover:text-stone-400 disabled:opacity-50"
                 >
-                  {resetMutation.isPending
-                    ? "Resetting..."
-                    : "DEV: Set to 10s"}
+                  {resetMutation.isPending ? "Resetting..." : "DEV: Set to 10s"}
                 </button>
               )}
             </div>
           </div>
         </section>
 
-        {/* Scenarios */}
-        <section className="mb-10">
-          <h2 className="mb-6 font-display text-xl font-bold text-pink">
-            Pick a scenario
-          </h2>
-          {Object.entries(grouped).map(([category, items]) => (
-            <div key={category} className="mb-6">
-              <h3 className="mb-3 text-sm font-semibold uppercase tracking-widest text-stone-500">
-                {CATEGORY_LABELS[category as Category] ?? category}
-              </h3>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {items.map((s) => (
-                  <button
-                    key={s.slug}
-                    disabled={startMutation.isPending}
-                    onClick={() => handleScenarioClick(s.slug)}
-                    className="group relative overflow-hidden rounded-xl bg-white/5 p-5 text-left transition hover:bg-white/10 disabled:opacity-50"
-                  >
-                    <span
-                      className={`absolute right-3 top-3 rounded-full ${CATEGORY_COLORS[s.category as Category] ?? "bg-white/20"} px-2 py-0.5 text-xs font-semibold text-ink`}
-                    >
-                      {s.difficulty}
-                    </span>
-                    <p className="mb-1 font-semibold text-stone-100">
-                      {s.title}
-                    </p>
-                    <p className="text-sm text-stone-400">{s.description}</p>
-                    {s.language !== "en" && (
-                      <span className="mt-2 inline-block rounded bg-white/10 px-2 py-0.5 text-xs text-stone-300">
-                        {s.language.toUpperCase()}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
+        {/* Two feature cards (S5) */}
+        <section className="mb-10 grid gap-4 sm:grid-cols-2">
+          {/* Speaking Coach card */}
+          <button
+            onClick={() => router.push("/coach")}
+            className="group rounded-2xl bg-white/5 p-6 text-left transition hover:bg-white/10"
+          >
+            <div className="mb-3 text-3xl">&#127891;</div>
+            <h2 className="mb-1 font-display text-xl font-bold text-butter">
+              Speaking Coach
+            </h2>
+            <p className="mb-3 text-sm text-stone-400">
+              Learn a new language step by step or practice everyday conversations.
+            </p>
+            {user?.targetLanguage && (
+              <span className="rounded-full bg-butter/10 px-3 py-1 text-xs font-medium text-butter">
+                Learning {getLanguageName(user.targetLanguage)}
+                {" "}&middot;{" "}
+                {user.level.charAt(0) + user.level.slice(1).toLowerCase()}
+              </span>
+            )}
+          </button>
+
+          {/* Live Translator card */}
+          <button
+            onClick={() => router.push("/translate")}
+            className="group rounded-2xl bg-white/5 p-6 text-left transition hover:bg-white/10"
+          >
+            <div className="mb-3 text-3xl">&#127760;</div>
+            <h2 className="mb-1 font-display text-xl font-bold text-sky">
+              Live Translator
+            </h2>
+            <p className="mb-3 text-sm text-stone-400">
+              Two people, one phone. Speak your language and hear it in theirs, in real time.
+            </p>
+            <span className="rounded-full bg-sky/10 px-3 py-1 text-xs font-medium text-sky">
+              {user ? formatTime(Math.floor(user.secondsRemaining / TRANSLATOR_RATE)) : "--:--"} at {TRANSLATOR_RATE}&times; rate
+            </span>
+          </button>
         </section>
 
         {/* Recent conversations */}
@@ -350,32 +278,25 @@ function DashboardContent() {
               {conversations.slice(0, 5).map((c) => (
                 <button
                   key={c.id}
-                  onClick={() =>
-                    router.push(
-                      c.status === "ENDED"
-                        ? `/conversation/${c.id}`
-                        : `/talk/${c.id}`,
-                    )
-                  }
+                  onClick={() => router.push(`/conversation/${c.id}`)}
                   className="flex w-full items-center justify-between rounded-xl bg-white/5 px-5 py-4 text-left transition hover:bg-white/10"
                 >
                   <div>
-                    <p className="font-medium text-stone-200">
+                    <p className="font-medium capitalize text-stone-200">
                       {c.scenario.replace(/-/g, " ")}
                     </p>
                     <p className="text-sm text-stone-500">
-                      {formatDate(c.startedAt)} ·{" "}
+                      <span className="rounded bg-white/10 px-1.5 py-0.5 text-xs">
+                        {c.mode === "LEARN" ? "Learn" : "Practice"}
+                      </span>
+                      {" "}&middot;{" "}
+                      {formatDate(c.startedAt)} &middot;{" "}
                       {formatTime(c.durationSeconds)}
                     </p>
                   </div>
                   {c.overallScore !== null && (
                     <span className="font-display text-2xl font-bold text-butter">
                       {c.overallScore}
-                    </span>
-                  )}
-                  {c.status === "ACTIVE" && (
-                    <span className="rounded-full bg-green-500/20 px-2 py-0.5 text-xs font-semibold text-green-400">
-                      LIVE
                     </span>
                   )}
                 </button>

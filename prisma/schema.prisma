@@ -14,6 +14,22 @@ enum ConversationStatus {
     ENDED
 }
 
+enum ConversationMode {
+    LEARN
+    PRACTICE
+}
+
+enum UserLevel {
+    BEGINNER
+    INTERMEDIATE
+    ADVANCED
+}
+
+enum TranslationSessionStatus {
+    ACTIVE
+    ENDED
+}
+
 enum MessageRole {
     USER
     AGENT
@@ -38,6 +54,11 @@ model User {
     lastName        String? @map("last_name")
     profileImageUrl String? @map("profile_image_url")
 
+    // Language setup (C3)
+    nativeLanguage String?   @map("native_language")
+    targetLanguage String?   @map("target_language")
+    level          UserLevel @default(BEGINNER)
+
     // Subscription / billing fields
     subscriptionPlan      String    @default("free") @map("subscription_plan")
     subscriptionId        String?   @map("subscription_id")
@@ -53,8 +74,10 @@ model User {
     updatedAt DateTime @updatedAt @map("updated_at")
 
     // Relations
-    conversations Conversation[]
-    payments      Payment[]
+    conversations       Conversation[]
+    payments            Payment[]
+    learningProgress    LearningProgress[]
+    translationSessions TranslationSession[]
 
     @@map("users")
 }
@@ -62,8 +85,10 @@ model User {
 model Conversation {
     id              String             @id @default(cuid())
     userId          Int                @map("user_id")
+    mode            ConversationMode   @default(PRACTICE)
     scenario        String
     language        String
+    nativeLanguage  String             @default("en") @map("native_language")
     status          ConversationStatus @default(ACTIVE)
     durationSeconds Int                @default(0) @map("duration_seconds")
     startedAt       DateTime           @default(now()) @map("started_at")
@@ -82,6 +107,7 @@ model Message {
     conversationId String      @map("conversation_id")
     role           MessageRole
     content        String      @db.Text
+    translation    String?     @db.Text
     createdAt      DateTime    @default(now()) @map("created_at")
 
     conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
@@ -105,6 +131,37 @@ model Feedback {
     conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
     @@map("feedbacks")
+}
+
+model LearningProgress {
+    id          String    @id @default(cuid())
+    userId      Int       @map("user_id")
+    language    String
+    stepSlug    String    @map("step_slug")
+    bestScore   Int       @default(0) @map("best_score")
+    completedAt DateTime? @map("completed_at")
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([userId, language, stepSlug])
+    @@index([userId, language])
+    @@map("learning_progress")
+}
+
+model TranslationSession {
+    id              String                   @id @default(cuid())
+    userId          Int                      @map("user_id")
+    myLanguage      String                   @map("my_language")
+    theirLanguage   String                   @map("their_language")
+    status          TranslationSessionStatus @default(ACTIVE)
+    durationSeconds Int                      @default(0) @map("duration_seconds")
+    startedAt       DateTime                 @default(now()) @map("started_at")
+    endedAt         DateTime?                @map("ended_at")
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId])
+    @@map("translation_sessions")
 }
 
 model Payment {

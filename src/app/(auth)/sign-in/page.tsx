@@ -33,7 +33,7 @@ export default function SignInPage() {
     try {
       const result = await signIn.sso({
         strategy: "oauth_google",
-        redirectUrl: "/practice",
+        redirectUrl: "/dashboard",
         redirectCallbackUrl: "/sign-in/sso-callback",
       });
       if (result.error) {
@@ -69,7 +69,7 @@ export default function SignInPage() {
       if (signIn.status === "complete") {
         await signIn.finalize();
         await fetch("/api/auth/sync", { method: "POST" }).catch(() => undefined);
-        router.push("/practice");
+        router.push("/dashboard");
       }
     } catch {
       setError("Something went wrong. Please try again.");

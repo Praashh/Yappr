@@ -1,5 +1,8 @@
 /** Single source of truth for plan config — shared by paywall, pricing, and landing. */
 
+/** Live Translator uses minutes at this rate (1 real second = 1.5 seconds deducted). */
+export const TRANSLATOR_RATE = 1.5;
+
 export const PLANS = {
   FREE_TRIAL: {
     label: "Free Trial",
@@ -17,9 +20,9 @@ export const PLANS = {
     priceLabel: "\u20B9100",
     checkoutType: "WEEK_PASS" as const,
     benefits: [
-      "40 minutes of real conversation practice this week",
-      "All scenarios: interviews, travel, daily life, work",
-      "A score card and an improved answer after every conversation",
+      "40 minutes of Speaking Coach + Live Translator",
+      "Learn a new language step by step or practice everyday situations",
+      "A score card and coaching tips after every conversation",
       "Full conversation history",
       "One-time payment, no subscription, nothing auto-renews",
     ],

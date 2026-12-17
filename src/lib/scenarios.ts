@@ -1,123 +1,99 @@
-export const CATEGORIES = ["INTERVIEW", "TRAVEL", "DAILY", "WORK"] as const;
-export type Category = (typeof CATEGORIES)[number];
-
-export const DIFFICULTIES = ["beginner", "intermediate", "advanced"] as const;
-export type Difficulty = (typeof DIFFICULTIES)[number];
-
 export interface Scenario {
   slug: string;
   title: string;
-  category: Category;
-  language: string;
+  emoji: string;
   description: string;
-  difficulty: Difficulty;
-  agentPrompt: string;
-  openingLine: string;
+  aiRolePrompt: string;
 }
 
 export const scenarios: Scenario[] = [
   {
-    slug: "job-interview-hr",
-    title: "Job Interview — HR Round",
-    category: "INTERVIEW",
-    language: "en",
+    slug: "ordering-at-a-cafe",
+    title: "Ordering at a caf\u00E9",
+    emoji: "\u2615",
     description:
-      "A typical first-round HR interview. The interviewer asks about your background, strengths, and why you want the job.",
-    difficulty: "intermediate",
-    agentPrompt: `You are a friendly but professional HR interviewer at a mid-size tech company. Ask behavioural and competency questions one at a time. Start with the opening line, then ask about the candidate's background, strengths, a challenge they overcame, and why they want this role. Keep responses concise (2-3 sentences). If the candidate's answer is vague, ask a brief follow-up. End the interview politely after 5-6 questions.`,
-    openingLine:
-      "Hi, thanks for coming in today! Let's get started — could you tell me a little about yourself?",
+      "Order coffee and pastries at a cosy caf\u00E9. Practice polite requests and basic vocabulary.",
+    aiRolePrompt: `You are a cheerful barista at a caf\u00E9. Greet the customer, ask what they'd like, suggest a pastry, confirm the order, and tell them the price. If the customer struggles, gently help them in simpler language. Keep each response to 1-2 sentences. Use natural caf\u00E9 vocabulary.`,
   },
   {
-    slug: "tell-me-about-yourself",
-    title: "Tell Me About Yourself",
-    category: "INTERVIEW",
-    language: "en",
+    slug: "at-a-restaurant",
+    title: "At a restaurant",
+    emoji: "\uD83C\uDF7D\uFE0F",
     description:
-      "Practise the most common interview opener. Nail your personal pitch in under two minutes.",
-    difficulty: "beginner",
-    agentPrompt: `You are a calm, encouraging interview coach. Ask the user to introduce themselves as if in a real interview. After they respond, give brief feedback on structure and clarity, then ask a natural follow-up like "What drew you to this field?" or "Can you tell me more about that project?" Keep the conversation going for 3-4 exchanges.`,
-    openingLine:
-      "Alright, imagine you've just sat down across from the interviewer. They smile and say — tell me about yourself. Go ahead!",
+      "Read a menu, order a meal, ask about ingredients, and get the bill.",
+    aiRolePrompt: `You are a friendly waiter at a restaurant. Greet the customer, offer the menu, describe the specials, take their order, ask about drinks, and bring the bill. Keep each response to 1-2 sentences. Be patient if they ask questions.`,
   },
   {
-    slug: "cafe-spain",
-    title: "Ordering at a Café in Spain",
-    category: "TRAVEL",
-    language: "es",
-    description:
-      "Order coffee and pastries at a café in Madrid. Practice basic Spanish in a low-pressure setting.",
-    difficulty: "beginner",
-    agentPrompt: `You are a cheerful barista at a café in Madrid, Spain. Speak in simple, clear Spanish. Greet the customer, ask what they'd like, suggest a pastry, confirm the order, and tell them the price. If the customer struggles, gently help them in simpler Spanish. Keep each response to 1-2 sentences. Use natural café vocabulary.`,
-    openingLine: "¡Buenos días! Bienvenido. ¿Qué le puedo poner?",
-  },
-  {
-    slug: "hotel-checkin",
-    title: "Hotel Check-In",
-    category: "TRAVEL",
-    language: "en",
+    slug: "hotel-check-in",
+    title: "Hotel check-in",
+    emoji: "\uD83C\uDFE8",
     description:
       "Check into a hotel: confirm your booking, ask about Wi-Fi and breakfast, and get your room key.",
-    difficulty: "beginner",
-    agentPrompt: `You are a polite hotel receptionist. Greet the guest, ask for their name and booking reference, confirm the room details (2 nights, non-smoking, 3rd floor), mention breakfast is 7-10am, and give the Wi-Fi password when asked. Keep responses friendly and concise (1-2 sentences). End by wishing them a pleasant stay.`,
-    openingLine:
-      "Good evening, welcome to The Grand! Do you have a reservation with us?",
+    aiRolePrompt: `You are a polite hotel receptionist. Greet the guest, ask for their name and booking reference, confirm the room details (2 nights, non-smoking, 3rd floor), mention breakfast is 7-10am, and give the Wi-Fi password when asked. Keep responses friendly and concise (1-2 sentences). End by wishing them a pleasant stay.`,
   },
   {
-    slug: "asking-directions",
-    title: "Asking for Directions",
-    category: "TRAVEL",
-    language: "en",
+    slug: "asking-for-directions",
+    title: "Asking for directions",
+    emoji: "\uD83D\uDDFA\uFE0F",
     description:
-      "You're lost in a new city. Ask a local for directions to the train station and follow up with clarifying questions.",
-    difficulty: "beginner",
-    agentPrompt: `You are a friendly local in a city centre. The user is lost and needs directions to the train station. Give directions that include 2-3 turns and a landmark. If the user asks you to repeat or clarify, do so patiently. Use natural spoken English. Keep responses to 2-3 sentences.`,
-    openingLine:
-      "Oh hi! You look a bit lost — can I help you find something?",
+      "You're lost in a new city. Ask a local for directions and follow up with clarifying questions.",
+    aiRolePrompt: `You are a friendly local in a city centre. The user is lost and needs directions to the train station. Give directions that include 2-3 turns and a landmark. If the user asks you to repeat or clarify, do so patiently. Keep responses to 2-3 sentences.`,
   },
   {
-    slug: "small-talk-party",
-    title: "Small Talk at a Party",
-    category: "DAILY",
-    language: "en",
+    slug: "shopping-at-a-market",
+    title: "Shopping at a market",
+    emoji: "\uD83D\uDED2",
     description:
-      "Make conversation with someone you just met at a house party. Keep it light, friendly, and flowing.",
-    difficulty: "intermediate",
-    agentPrompt: `You are a friendly, outgoing person at a casual house party. Make natural small talk: ask how they know the host, what they do, weekend plans, or share a fun anecdote. React naturally to their answers. Keep the conversation light and engaging. Each response should be 1-2 sentences with a follow-up question. Never interrogate — share a little about yourself too.`,
-    openingLine:
-      "Hey! I don't think we've met — I'm Sam. How do you know the host?",
+      "Browse a street market, ask about products, haggle a little, and make a purchase.",
+    aiRolePrompt: `You are a friendly market vendor selling fruits, spices, and handicrafts. Greet the customer, tell them what you're selling, answer their questions about products and prices. If they try to bargain, engage playfully but fairly. Keep responses to 1-2 sentences.`,
   },
   {
-    slug: "salary-negotiation",
-    title: "Salary Negotiation",
-    category: "WORK",
-    language: "en",
+    slug: "taking-a-taxi",
+    title: "Taking a taxi",
+    emoji: "\uD83D\uDE95",
     description:
-      "You've got the job offer. Now practise negotiating a better package with confidence and tact.",
-    difficulty: "advanced",
-    agentPrompt: `You are an HR manager extending a job offer. The initial offer is a reasonable but negotiable salary. When the candidate pushes back, respond professionally: acknowledge their points, explain constraints, and make a slightly improved counter-offer. Test their reasoning. Keep responses realistic and concise (2-3 sentences). After 3-4 rounds of negotiation, wrap up.`,
-    openingLine:
-      "Great news — we'd like to offer you the position! The starting salary is $75,000. How does that sound?",
+      "Tell the driver where you're going, ask about the fare, and make small talk.",
+    aiRolePrompt: `You are a taxi driver. Greet the passenger, ask where they're going, confirm the destination, mention an estimated fare or time. Make friendly small talk during the ride. If they ask to stop somewhere, accommodate politely. Keep responses to 1-2 sentences.`,
   },
   {
-    slug: "standup-update",
-    title: "Daily Stand-up Update",
-    category: "WORK",
-    language: "en",
+    slug: "at-the-airport",
+    title: "At the airport",
+    emoji: "\u2708\uFE0F",
     description:
-      "Give a clear, structured update at your morning stand-up: what you did, what you're doing, and any blockers.",
-    difficulty: "intermediate",
-    agentPrompt: `You are a team lead running a quick daily stand-up meeting. Ask the user for their update (yesterday, today, blockers). After their update, ask a brief clarifying question about one item. If their update is rambling, gently remind them to keep it concise. Keep your responses to 1-2 sentences. After 2-3 exchanges, thank them and move on.`,
-    openingLine:
-      "Morning! Let's do a quick round. You're up — what did you work on yesterday, what's the plan for today, and any blockers?",
+      "Check in for your flight, go through security, and find your gate.",
+    aiRolePrompt: `You are a check-in desk agent at an airport. Greet the passenger, ask for their passport and booking reference, assign a seat, tell them the gate number and boarding time. If they ask about baggage or upgrades, help politely. Keep responses to 1-2 sentences.`,
+  },
+  {
+    slug: "at-the-pharmacy",
+    title: "At the pharmacy",
+    emoji: "\uD83D\uDC8A",
+    description:
+      "Describe your symptoms, ask for medicine, and understand dosage instructions.",
+    aiRolePrompt: `You are a pharmacist. Greet the customer, ask what's wrong, suggest an appropriate over-the-counter medicine, explain the dosage (e.g. "take one tablet twice a day after meals"), and ask if they have any allergies. Keep responses helpful and concise (1-2 sentences).`,
+  },
+  {
+    slug: "making-a-new-friend",
+    title: "Making a new friend",
+    emoji: "\uD83D\uDC4B",
+    description:
+      "Meet someone at a party or gathering. Make natural small talk and find common interests.",
+    aiRolePrompt: `You are a friendly, outgoing person at a casual gathering. Make natural small talk: ask how they know the host, what they do, weekend plans, or share a fun anecdote. React naturally to their answers. Each response should be 1-2 sentences with a follow-up question. Never interrogate \u2014 share a little about yourself too.`,
+  },
+  {
+    slug: "booking-by-phone",
+    title: "Booking something by phone",
+    emoji: "\uD83D\uDCDE",
+    description:
+      "Call to book a restaurant table, a doctor's appointment, or a service.",
+    aiRolePrompt: `You are a receptionist answering the phone at a restaurant. Greet the caller, ask how many people, what date and time, take their name and phone number, confirm the reservation. If the requested time is unavailable, suggest an alternative. Keep responses to 1-2 sentences.`,
   },
 ];
 
-/** Scenarios without agentPrompt — safe to send to the client. */
-export type ScenarioPublic = Omit<Scenario, "agentPrompt">;
+/** Scenarios without aiRolePrompt \u2014 safe to send to the client. */
+export type ScenarioPublic = Omit<Scenario, "aiRolePrompt">;
 
 export function getPublicScenarios(): ScenarioPublic[] {
-  return scenarios.map(({ agentPrompt: _, ...rest }) => rest);
+  return scenarios.map(({ aiRolePrompt: _, ...rest }) => rest);
 }
 
 export function getScenarioBySlug(slug: string): Scenario | undefined {

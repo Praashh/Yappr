@@ -4,17 +4,24 @@ import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure } from "~/server/api/trpc";
 import { getEffectiveSeconds } from "~/lib/time";
 import { getScenarioBySlug } from "~/lib/scenarios";
-import { createParticipantToken, dispatchAgent } from "~/lib/livekit";
+import { getStepBySlug, getStepIndex, LEARN_PATH } from "~/lib/learn-path";
+import { getLanguageName } from "~/lib/languages";
+import { generateOpening } from "~/lib/scoring";
 import { endConversation } from "~/server/end-conversation";
-import { env } from "~/env";
 
 export const conversationRouter = createTRPCRouter({
   start: protectedProcedure
-    .input(z.object({ scenario: z.string().min(1) }))
+    .input(
+      z.object({
+        mode: z.enum(["LEARN", "PRACTICE"]),
+        slug: z.string().min(1),
+      }),
+    )
     .mutation(async ({ ctx, input }) => {
       const { user } = ctx;
       const effectiveSeconds = getEffectiveSeconds(user);
 
+      // S3: check balance
       if (effectiveSeconds <= 0) {
         throw new TRPCError({
           code: "FORBIDDEN",
@@ -22,52 +29,95 @@ export const conversationRouter = createTRPCRouter({
         });
       }
 
-      const scenarioData = getScenarioBySlug(input.scenario);
-      if (!scenarioData) {
+      // Ensure language setup
+      if (!user.nativeLanguage || !user.targetLanguage) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: "Unknown scenario",
+          message: "LANGUAGE_NOT_SET",
         });
       }
 
+      let prompt: string;
+
+      if (input.mode === "LEARN") {
+        const step = getStepBySlug(input.slug);
+        if (!step) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Unknown step" });
+        }
+
+        // Check step is unlocked
+        const stepIdx = getStepIndex(input.slug);
+        if (stepIdx > 0) {
+          const prevStep = LEARN_PATH[stepIdx - 1]!;
+          const prevProgress = await ctx.db.learningProgress.findUnique({
+            where: {
+              userId_language_stepSlug: {
+                userId: user.id,
+                language: user.targetLanguage,
+                stepSlug: prevStep.slug,
+              },
+            },
+          });
+          if (!prevProgress?.completedAt) {
+            throw new TRPCError({
+              code: "FORBIDDEN",
+              message: "STEP_LOCKED",
+            });
+          }
+        }
+
+        prompt = step.tutorPrompt;
+      } else {
+        const scenario = getScenarioBySlug(input.slug);
+        if (!scenario) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Unknown scenario" });
+        }
+        prompt = scenario.aiRolePrompt;
+      }
+
+      // Create conversation
       const conversation = await ctx.db.conversation.create({
         data: {
           userId: user.id,
-          scenario: input.scenario,
-          language: scenarioData.language,
+          mode: input.mode,
+          scenario: input.slug,
+          language: user.targetLanguage,
+          nativeLanguage: user.nativeLanguage,
         },
       });
 
-      const roomName = `conv_${conversation.id}`;
-
-      const token = await createParticipantToken(
-        roomName,
-        String(user.id),
-        [user.firstName, user.lastName].filter(Boolean).join(" ") || undefined,
-      );
-
-      await dispatchAgent(roomName, {
-        conversationId: conversation.id,
-        scenario: input.scenario,
-        language: scenarioData.language,
-        agentPrompt: scenarioData.agentPrompt,
-        openingLine: scenarioData.openingLine,
-        maxSeconds: effectiveSeconds,
+      // Generate opening line
+      const opening = await generateOpening({
+        mode: input.mode,
+        prompt,
+        targetLanguage: getLanguageName(user.targetLanguage),
+        nativeLanguage: getLanguageName(user.nativeLanguage),
+        level: user.level,
       });
+
+      if (opening) {
+        await ctx.db.message.create({
+          data: {
+            conversationId: conversation.id,
+            role: "AGENT",
+            content: opening.reply,
+            translation: opening.translation,
+          },
+        });
+      }
 
       return {
         conversationId: conversation.id,
-        roomName,
-        token,
-        serverUrl: env.NEXT_PUBLIC_LIVEKIT_URL,
-        maxSeconds: effectiveSeconds,
+        opening: opening
+          ? { reply: opening.reply, translation: opening.translation }
+          : null,
+        secondsRemaining: effectiveSeconds,
       };
     }),
 
   end: protectedProcedure
     .input(z.object({ conversationId: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
-      // Verify ownership
       const conversation = await ctx.db.conversation.findUnique({
         where: { id: input.conversationId },
       });
@@ -90,8 +140,10 @@ export const conversationRouter = createTRPCRouter({
 
     return conversations.map((c) => ({
       id: c.id,
+      mode: c.mode,
       scenario: c.scenario,
       language: c.language,
+      nativeLanguage: c.nativeLanguage,
       status: c.status,
       durationSeconds: c.durationSeconds,
       startedAt: c.startedAt,
