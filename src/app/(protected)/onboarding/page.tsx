@@ -1,167 +1,492 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { api } from "~/trpc/react";
-import { LANGUAGES } from "~/lib/languages";
+import {
+  DISPLAY_FONT,
+  LANGUAGES_UI,
+  buildLips,
+  getLanguageUI,
+  useLanguageFonts,
+} from "~/lib/language-ui";
 
-const LEVELS = [
-  { value: "BEGINNER" as const, label: "Beginner", desc: "I know very little or nothing" },
-  { value: "INTERMEDIATE" as const, label: "Intermediate", desc: "I can hold a basic conversation" },
-  { value: "ADVANCED" as const, label: "Advanced", desc: "I want to polish my fluency" },
+type LevelValue = "BEGINNER" | "INTERMEDIATE" | "ADVANCED";
+
+const LEVELS: {
+  value: LevelValue;
+  name: string;
+  about: string;
+  width: string;
+}[] = [
+  {
+    value: "BEGINNER",
+    name: "Beginner",
+    about: "I’m starting from zero, or I know a few words.",
+    width: "85%",
+  },
+  {
+    value: "INTERMEDIATE",
+    name: "Intermediate",
+    about: "I can get through a simple conversation.",
+    width: "105%",
+  },
+  {
+    value: "ADVANCED",
+    name: "Advanced",
+    about: "I can talk about most things and want to sound natural.",
+    width: "128%",
+  },
 ];
 
 export default function OnboardingPage() {
+  return (
+    <Suspense>
+      <OnboardingContent />
+    </Suspense>
+  );
+}
+
+function OnboardingContent() {
   const router = useRouter();
-  const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [nativeLang, setNativeLang] = useState("");
-  const [targetLang, setTargetLang] = useState("");
-  const [level, setLevel] = useState<"BEGINNER" | "INTERMEDIATE" | "ADVANCED">("BEGINNER");
+  const searchParams = useSearchParams();
+  const isEdit = searchParams.get("edit") === "1";
 
-  const setLanguageMutation = api.user.setLanguage.useMutation({
-    onSuccess() {
-      router.push("/dashboard");
-    },
-  });
+  const userQuery = api.user.me.useQuery();
+  const user = userQuery.data;
 
-  function handleFinish() {
-    setLanguageMutation.mutate({
-      nativeLanguage: nativeLang,
-      targetLanguage: targetLang,
-      level,
-    });
+  const [step, setStep] = useState<0 | 1 | 2 | 3>(0);
+  const [speak, setSpeak] = useState("");
+  const [learn, setLearn] = useState("");
+  const [level, setLevel] = useState<LevelValue | "">("");
+  const [initialized, setInitialized] = useState(false);
+
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const movedRef = useRef(false);
+
+  useLanguageFonts(["hi", "ar", "ja"]);
+
+  useEffect(() => {
+    if (!user || initialized) return;
+    if (isEdit && user.nativeLanguage) {
+      setSpeak(user.nativeLanguage);
+      setLearn(user.targetLanguage ?? "");
+      setLevel((user.level as LevelValue) ?? "");
+      setStep(0);
+    }
+    setInitialized(true);
+  }, [user, isEdit, initialized]);
+
+  useEffect(() => {
+    if (movedRef.current && headingRef.current) {
+      movedRef.current = false;
+      headingRef.current.focus({ preventScroll: true });
+    }
+  }, [step]);
+
+  const setLanguageMutation = api.user.setLanguage.useMutation();
+
+  function go(nextStep: 0 | 1 | 2 | 3) {
+    movedRef.current = true;
+    setStep(nextStep);
   }
 
-  return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-ink px-4 text-stone-100">
-      <div className="w-full max-w-md">
-        <h1 className="mb-2 text-center font-display text-3xl font-bold text-pink">
-          Welcome to Yappr
-        </h1>
-        <p className="mb-8 text-center text-sm text-stone-400">
-          Let&apos;s set up your language learning
-        </p>
+  function answer(patch: {
+    speak?: string;
+    learn?: string;
+    level?: LevelValue;
+  }) {
+    const nextSpeak = patch.speak !== undefined ? patch.speak : speak;
+    let nextLearn = patch.learn !== undefined ? patch.learn : learn;
+    const nextLevel = patch.level !== undefined ? patch.level : level;
 
-        {/* Progress dots */}
-        <div className="mb-8 flex justify-center gap-2">
-          {[1, 2, 3].map((s) => (
-            <div
-              key={s}
-              className={`h-2 w-8 rounded-full transition ${
-                s <= step ? "bg-butter" : "bg-white/10"
-              }`}
-            />
-          ))}
+    if (nextLearn && nextLearn === nextSpeak) {
+      nextLearn = "";
+    }
+
+    setSpeak(nextSpeak);
+    setLearn(nextLearn);
+    setLevel(nextLevel);
+    movedRef.current = true;
+
+    if (!nextSpeak) setStep(0);
+    else if (!nextLearn) setStep(1);
+    else if (!nextLevel) setStep(2);
+    else setStep(3);
+  }
+
+  async function saveAndGo(destination: "/coach" | "/dashboard") {
+    if (!speak || !learn || !level || setLanguageMutation.isPending) return;
+    try {
+      await setLanguageMutation.mutateAsync({
+        nativeLanguage: speak,
+        targetLanguage: learn,
+        level,
+      });
+      router.push(destination);
+    } catch {
+      // Error surfaced via setLanguageMutation.error
+    }
+  }
+
+  const speakLang = speak ? getLanguageUI(speak) : null;
+  const learnLang = learn ? getLanguageUI(learn) : null;
+
+  const progress = step < 3 ? `Question ${step + 1} of 3` : "All set";
+  const titles = [
+    "What do you speak at home?",
+    "What do you want to speak?",
+    learnLang ? `How’s your ${learnLang.en}?` : "How much do you know?",
+    "That’s everything",
+  ];
+  const helps = [
+    "Yappr explains things in this language.",
+    "You can change this later.",
+    "Pick the closest one. You can change it any time.",
+    "Here’s your first word. Ready to say it out loud?",
+  ];
+
+  const levelDisplay =
+    level === "BEGINNER"
+      ? "a beginner"
+      : level === "INTERMEDIATE"
+        ? "intermediate"
+        : level === "ADVANCED"
+          ? "advanced"
+          : "";
+
+  const said = [
+    {
+      index: 0 as const,
+      lead: "I speak",
+      value: speakLang?.en ?? "",
+      edit: "Change the language you speak",
+    },
+    {
+      index: 1 as const,
+      lead: "I’m learning",
+      value: learnLang?.en ?? "",
+      edit: "Change the language you’re learning",
+    },
+    {
+      index: 2 as const,
+      lead: "I’m",
+      value: levelDisplay,
+      edit: "Change your level",
+    },
+  ];
+
+  const openAmounts = [0.04, 0.3, 0.6, 1] as const;
+  const m = buildLips(openAmounts[step]);
+  const teethOpacity = step > 1 ? 1 : 0;
+
+  return (
+    <div
+      className="yappr-focus-light flex min-h-screen flex-col bg-[#FFB0CE] px-6 pb-12 text-[#3B0A1E]"
+      style={{ fontSize: 18 }}
+    >
+      <style>{`
+        .ob-opt { transition: scale 0.15s; }
+        .ob-opt:hover { scale: 1.025; }
+        .ob-opt:active { scale: 0.97; }
+        .ob-edit:hover { background: #FFE690 !important; }
+        .ob-lip { transition: d 0.5s cubic-bezier(.2,.9,.3,1.3); }
+        .ob-pop { animation: ob-pop 0.45s cubic-bezier(.2,.9,.3,1.3) both; }
+        @keyframes ob-pop { from { transform: scale(.8); opacity: 0; } }
+        @media (max-width: 860px) { .ob-face { display: none; } }
+        @media (prefers-reduced-motion: reduce) {
+          .ob-lip, .ob-opt, .cta { transition: none !important; }
+          .ob-pop { animation: none !important; }
+        }
+      `}</style>
+
+      <header className="mx-auto flex min-h-[88px] w-full max-w-[1200px] items-center justify-between gap-4">
+        <span
+          className="font-display text-[28px] font-black leading-[44px]"
+          style={{ fontStretch: "120%" }}
+        >
+          Yappr
+        </span>
+        <p role="status" className="m-0 font-semibold">
+          {progress}
+        </p>
+      </header>
+
+      <main className="mx-auto flex w-full max-w-[1200px] flex-1 flex-wrap items-center gap-x-[72px] gap-y-9">
+        {/* Left column: dynamic sentence + reactive mouth */}
+        <div className="flex min-w-0 flex-[1_1_360px] flex-col items-center gap-[26px]">
+          <div
+            className="font-display flex w-full flex-col gap-1.5 rounded-[44px_44px_44px_6px] bg-white font-black leading-[1.3]"
+            style={{
+              padding: "clamp(22px, 2.6vw, 34px) clamp(24px, 2.8vw, 36px)",
+              fontStretch: "100%",
+              fontSize: "clamp(25px, 2.7vw, 36px)",
+            }}
+          >
+            {said.map((p) => {
+              const active = Boolean(p.value) || p.index === step;
+              const tone = active ? "#3B0A1E" : "#8A5A6E";
+              const fill = p.index === step ? "#FFD64A" : "#FFD9E6";
+              return (
+                <p key={p.index} className="m-0" style={{ color: tone }}>
+                  {p.lead}{" "}
+                  {p.value ? (
+                    <button
+                      type="button"
+                      className="ob-edit min-h-[44px] rounded-[14px] border-0 bg-[#FFD64A] px-3 text-[#3B0A1E]"
+                      aria-label={p.edit}
+                      onClick={() => go(p.index)}
+                      style={{ font: "inherit", lineHeight: 1.2 }}
+                    >
+                      {p.value}
+                    </button>
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="inline-block h-[1.05em] w-[3.6em] rounded-[12px] align-[-0.16em]"
+                      style={{ background: fill }}
+                    />
+                  )}
+                </p>
+              );
+            })}
+          </div>
+
+          <div
+            className="ob-face"
+            style={{ width: "clamp(180px, 24vw, 320px)" }}
+          >
+            <svg
+              viewBox="0 0 400 260"
+              aria-hidden="true"
+              className="block h-auto w-full overflow-visible"
+            >
+              <defs>
+                <clipPath id="ob-cut">
+                  <path className="ob-lip" d={m.inner} />
+                </clipPath>
+              </defs>
+              <path className="ob-lip" d={m.outer} fill="#D4220E" />
+              <path className="ob-lip" d={m.inner} fill="#3B0A1E" />
+              <g clipPath="url(#ob-cut)">
+                <ellipse
+                  cx="200"
+                  cy={m.tongue}
+                  rx="84"
+                  ry="34"
+                  fill="#FF7DAE"
+                />
+                <g opacity={teethOpacity}>
+                  {[87, 125, 163, 201, 239, 277].map((x) => (
+                    <rect
+                      key={x}
+                      x={x}
+                      y={m.ty}
+                      width="35"
+                      height="62"
+                      rx="11"
+                      fill="#fff"
+                    />
+                  ))}
+                </g>
+              </g>
+            </svg>
+          </div>
         </div>
 
-        {step === 1 && (
-          <div>
-            <h2 className="mb-4 text-lg font-semibold">I speak...</h2>
-            <div className="grid grid-cols-2 gap-2">
-              {LANGUAGES.map((l) => (
-                <button
-                  key={l.code}
-                  onClick={() => setNativeLang(l.code)}
-                  className={`rounded-xl px-4 py-3 text-left transition ${
-                    nativeLang === l.code
-                      ? "bg-butter text-ink font-semibold"
-                      : "bg-white/5 hover:bg-white/10"
-                  }`}
-                >
-                  {l.flag} {l.name}
-                </button>
-              ))}
-            </div>
-            <button
-              disabled={!nativeLang}
-              onClick={() => setStep(2)}
-              className="mt-6 w-full rounded-full bg-lip py-3 font-semibold text-white disabled:opacity-40"
+        {/* Right column: question & options */}
+        <section className="flex min-w-0 flex-[1.35_1_440px] flex-col gap-[26px]">
+          <div className="flex flex-col gap-2.5">
+            <h1
+              ref={headingRef}
+              tabIndex={-1}
+              className="font-display m-0 font-black leading-none tracking-[-0.015em] outline-none"
+              style={{
+                fontStretch: "100%",
+                textWrap: "balance",
+                fontSize: "clamp(34px, 4.4vw, 58px)",
+              }}
             >
-              Next
+              {titles[step]}
+            </h1>
+            <p className="m-0 text-[19px] leading-[1.5]">{helps[step]}</p>
+          </div>
+
+          {step < 2 && (
+            <div
+              role="group"
+              aria-label={titles[step]}
+              className="grid gap-2.5"
+              style={{
+                gridTemplateColumns:
+                  "repeat(auto-fill, minmax(min(150px, 100%), 1fr))",
+              }}
+            >
+              {LANGUAGES_UI.filter((l) => step !== 1 || l.id !== speak).map(
+                (l) => {
+                  const isLearnStep = step === 1;
+                  const on = (isLearnStep ? learn : speak) === l.id;
+                  const top = isLearnStep ? l.hi : l.name;
+                  const sub =
+                    isLearnStep || l.name !== l.en ? l.en : l.hi;
+                  return (
+                    <button
+                      key={l.id}
+                      type="button"
+                      className="ob-opt flex min-h-[92px] flex-col justify-center gap-0.5 rounded-[24px_24px_24px_6px] border-0 px-[18px] py-3 text-left"
+                      aria-pressed={on}
+                      onClick={() =>
+                        answer(isLearnStep ? { learn: l.id } : { speak: l.id })
+                      }
+                      style={{
+                        background: on ? "#3B0A1E" : "#fff",
+                        color: on ? "#fff" : "#3B0A1E",
+                      }}
+                    >
+                      <span
+                        lang={l.id}
+                        className="font-extrabold leading-[1.3]"
+                        style={{
+                          fontFamily: l.font,
+                          fontSize: "clamp(20px, 1.9vw, 24px)",
+                        }}
+                      >
+                        {top}
+                      </span>
+                      <span
+                        lang="en"
+                        className="text-[17px] font-semibold leading-[1.3]"
+                      >
+                        {sub}
+                      </span>
+                    </button>
+                  );
+                },
+              )}
+            </div>
+          )}
+
+          {step === 2 && (
+            <div
+              role="group"
+              aria-label={titles[step]}
+              className="flex flex-col gap-3"
+            >
+              {LEVELS.map((l) => {
+                const on = level === l.value;
+                return (
+                  <button
+                    key={l.value}
+                    type="button"
+                    className="ob-opt flex min-h-[104px] flex-col justify-center gap-1 rounded-[30px_30px_30px_6px] border-0 px-[26px] py-4 text-left"
+                    aria-pressed={on}
+                    onClick={() => answer({ level: l.value })}
+                    style={{
+                      background: on ? "#3B0A1E" : "#fff",
+                      color: on ? "#fff" : "#3B0A1E",
+                    }}
+                  >
+                    <span
+                      className="font-display text-[27px] font-black leading-[1.15]"
+                      style={{ fontStretch: l.width }}
+                    >
+                      {l.name}
+                    </span>
+                    <span className="text-[18px] font-medium leading-[1.4]">
+                      {l.about}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {step === 3 && learnLang && (
+            <div className="flex flex-col items-start gap-[26px]">
+              <div className="ob-pop rounded-[44px_44px_44px_6px] bg-[#3B0A1E] px-9 pb-6 pt-5 text-white">
+                <p
+                  lang={learnLang.id}
+                  dir={learnLang.dir}
+                  className="m-0 font-extrabold leading-[1.3]"
+                  style={{
+                    fontFamily: learnLang.font || DISPLAY_FONT,
+                    fontSize: "clamp(52px, 6.4vw, 88px)",
+                  }}
+                >
+                  {learnLang.hi}
+                </p>
+                <p className="m-0 text-[19px] leading-[1.4] text-[#FFB0CE]">
+                  &ldquo;Hello&rdquo; in {learnLang.en}
+                </p>
+              </div>
+
+              {setLanguageMutation.error && (
+                <p role="alert" className="m-0 text-base font-semibold text-[#D4220E]">
+                  {setLanguageMutation.error.message}
+                </p>
+              )}
+
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  disabled={setLanguageMutation.isPending}
+                  onClick={() => saveAndGo("/coach")}
+                  className="cta cta-light inline-flex min-h-[64px] items-center gap-3 rounded-full border-0 bg-[#FFD64A] px-[34px] text-[21px] font-bold text-[#3B0A1E] disabled:opacity-60"
+                >
+                  <svg
+                    width="22"
+                    height="22"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="9" y="2.5" width="6" height="12" rx="3" />
+                    <path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3" />
+                  </svg>
+                  {setLanguageMutation.isPending
+                    ? "Saving..."
+                    : "Start my first lesson"}
+                </button>
+                <button
+                  type="button"
+                  disabled={setLanguageMutation.isPending}
+                  onClick={() => saveAndGo("/dashboard")}
+                  className="plain inline-flex min-h-[64px] items-center border-0 bg-transparent px-2 font-bold text-[#3B0A1E] disabled:opacity-60"
+                >
+                  Look around first
+                </button>
+              </div>
+            </div>
+          )}
+
+          {step > 0 && (
+            <button
+              type="button"
+              onClick={() => go((step - 1) as 0 | 1 | 2)}
+              className="plain inline-flex min-h-[48px] items-center gap-1.5 self-start border-0 bg-transparent pr-2 font-bold text-[#3B0A1E]"
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M14.5 6l-6 6 6 6" />
+              </svg>
+              Back
             </button>
-          </div>
-        )}
-
-        {step === 2 && (
-          <div>
-            <h2 className="mb-4 text-lg font-semibold">I want to learn...</h2>
-            <div className="grid grid-cols-2 gap-2">
-              {LANGUAGES.filter((l) => l.code !== nativeLang).map((l) => (
-                <button
-                  key={l.code}
-                  onClick={() => setTargetLang(l.code)}
-                  className={`rounded-xl px-4 py-3 text-left transition ${
-                    targetLang === l.code
-                      ? "bg-butter text-ink font-semibold"
-                      : "bg-white/5 hover:bg-white/10"
-                  }`}
-                >
-                  {l.flag} {l.name}
-                </button>
-              ))}
-            </div>
-            <div className="mt-6 flex gap-2">
-              <button
-                onClick={() => setStep(1)}
-                className="flex-1 rounded-full bg-white/10 py-3 font-semibold"
-              >
-                Back
-              </button>
-              <button
-                disabled={!targetLang}
-                onClick={() => setStep(3)}
-                className="flex-1 rounded-full bg-lip py-3 font-semibold text-white disabled:opacity-40"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
-
-        {step === 3 && (
-          <div>
-            <h2 className="mb-4 text-lg font-semibold">My level</h2>
-            <div className="space-y-2">
-              {LEVELS.map((l) => (
-                <button
-                  key={l.value}
-                  onClick={() => setLevel(l.value)}
-                  className={`w-full rounded-xl px-4 py-4 text-left transition ${
-                    level === l.value
-                      ? "bg-butter text-ink"
-                      : "bg-white/5 hover:bg-white/10"
-                  }`}
-                >
-                  <p className="font-semibold">{l.label}</p>
-                  <p className={`text-sm ${level === l.value ? "text-ink/60" : "text-stone-400"}`}>
-                    {l.desc}
-                  </p>
-                </button>
-              ))}
-            </div>
-            <div className="mt-6 flex gap-2">
-              <button
-                onClick={() => setStep(2)}
-                className="flex-1 rounded-full bg-white/10 py-3 font-semibold"
-              >
-                Back
-              </button>
-              <button
-                disabled={setLanguageMutation.isPending}
-                onClick={handleFinish}
-                className="flex-1 rounded-full bg-lip py-3 font-semibold text-white disabled:opacity-50"
-              >
-                {setLanguageMutation.isPending ? "Saving..." : "Start learning"}
-              </button>
-            </div>
-            {setLanguageMutation.error && (
-              <p className="mt-3 text-center text-sm text-lip">
-                {setLanguageMutation.error.message}
-              </p>
-            )}
-          </div>
-        )}
-      </div>
+          )}
+        </section>
+      </main>
     </div>
   );
 }

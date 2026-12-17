@@ -1,32 +1,65 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { api } from "~/trpc/react";
 import { Paywall } from "~/components/Paywall";
 import type { PaywallReason } from "~/components/Paywall";
-import { PLANS, TRANSLATOR_RATE } from "~/lib/plans";
+import { TRANSLATOR_RATE } from "~/lib/plans";
 import { getLanguageName } from "~/lib/languages";
+import { LEARN_PATH, getStepBySlug } from "~/lib/learn-path";
+import { sayDuration, useLanguageFonts } from "~/lib/language-ui";
 
-function formatTime(seconds: number) {
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return `${m}:${s.toString().padStart(2, "0")}`;
+function buildDashboardLips(open: number) {
+  const i = 5 + open * 60;
+  const t = 130 - i;
+  const b = i + 44;
+  const c = (h: number) => (h * 4) / 3;
+  return {
+    inner: `M46,130C130,${130 - c(i)} 270,${130 - c(i)} 354,130C270,${130 + c(i)} 130,${130 + c(i)} 46,130Z`,
+    outer: `M8,130C66,${t + 18} 118,${t - 46} 168,${t - 46}C184,${t - 46} 193,${t - 36} 200,${t - 30}C207,${t - 36} 216,${t - 46} 232,${t - 46}C282,${t - 46} 334,${t + 18} 392,130C310,${130 + c(b)} 90,${130 + c(b)} 8,130Z`,
+  };
 }
 
-function formatDate(date: Date | string) {
-  return new Date(date).toLocaleDateString("en-IN", {
+function formatDateHeading(date: Date | string): string {
+  const d = new Date(date);
+  const now = new Date();
+  const fmtDay = (dt: Date) =>
+    dt.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const todayKey = fmtDay(now);
+  const yesterday = new Date(now.getTime() - 86400000);
+  const yesterdayKey = fmtDay(yesterday);
+  const dKey = fmtDay(d);
+  if (dKey === todayKey) return "today";
+  if (dKey === yesterdayKey) return "yesterday";
+  return d.toLocaleDateString("en-IN", {
     day: "numeric",
-    month: "short",
-    year: "numeric",
+    month: "long",
     timeZone: "Asia/Kolkata",
   });
 }
 
-function daysUntil(date: Date | string) {
+function formatExpiryDate(date: Date | string): string {
+  return new Date(date).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "long",
+    timeZone: "Asia/Kolkata",
+  });
+}
+
+function daysUntil(date: Date | string): number {
   const diff = new Date(date).getTime() - Date.now();
   return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
+}
+
+function formatScenarioTitle(slug: string): string {
+  const step = getStepBySlug(slug);
+  if (step) return step.title;
+  const words = slug.replace(/-/g, " ").trim();
+  if (!words) return "Conversation";
+  return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
 }
 
 export default function DashboardPage() {
@@ -42,14 +75,22 @@ function DashboardContent() {
   const searchParams = useSearchParams();
   const { signOut } = useAuth();
   const utils = api.useUtils();
+
   const userQuery = api.user.me.useQuery();
   const conversationsQuery = api.conversation.list.useQuery();
+  const progressQuery = api.learn.progress.useQuery();
 
+  const [menu, setMenu] = useState(false);
+  const [showAllRecent, setShowAllRecent] = useState(false);
   const [paywallReason, setPaywallReason] = useState<PaywallReason | null>(null);
   const [paidToast, setPaidToast] = useState(false);
 
+  // Load Baloo 2 for the Hindi sample bubble on the Live translator card
+  useLanguageFonts(["hi"]);
+
   const user = userQuery.data;
   const conversations = conversationsQuery.data ?? [];
+  const progress = progressQuery.data ?? [];
 
   // Redirect to onboarding if no language set
   useEffect(() => {
@@ -75,218 +116,502 @@ function DashboardContent() {
     if (!user) return "trial_ended";
     if (!user.planActive && user.planExpiresAt) return "plan_expired";
     if (user.secondsRemaining <= 0) return "out_of_minutes";
-    return "trial_ended";
+    return "low_balance";
   }
 
-  function getPlanLabel(): string {
-    if (!user) return "";
-    if (!user.planActive) return "No active plan";
-    if (!user.planExpiresAt) return "Free trial";
+  const seconds = user?.secondsRemaining ?? 0;
+  const out = user ? seconds <= 0 || !user.planActive : false;
+  const low = user ? seconds < 120 : false;
+  const fresh = user ? !user.targetLanguage : false;
+
+  // Count completed lessons in order
+  const completedSlugs = new Set(
+    progress.filter((p) => p.completedAt).map((p) => p.stepSlug),
+  );
+  const firstUnfinishedIdx = LEARN_PATH.findIndex(
+    (step) => !completedSlugs.has(step.slug),
+  );
+  const nextIdx =
+    firstUnfinishedIdx === -1 ? LEARN_PATH.length - 1 : firstUnfinishedIdx;
+  const doneCount = completedSlugs.size;
+  const nextLesson = LEARN_PATH[nextIdx]!;
+
+  const displayName = user?.firstName ?? user?.email?.split("@")[0] ?? "there";
+  const initial = displayName.charAt(0).toUpperCase() || "Y";
+
+  const lips = buildDashboardLips(Math.min(1, seconds / 1800));
+  const timeBg = low ? "#D4220E" : "#FFCFE0";
+  const timeFg = low ? "#fff" : "#3B0A1E";
+  const lipFill = low ? "#FFB0CE" : "#D4220E";
+  const topBg = low ? "#fff" : "transparent";
+  const topLine = low ? "#fff" : "#3B0A1E";
+
+  let timeNote = "You’re ready to go.";
+  if (out) {
+    timeNote =
+      "Top up to start talking again. Your lessons and reviews are still here.";
+  } else if (low) {
+    const expiryPart = user?.planExpiresAt
+      ? ` Your plan ends on ${formatExpiryDate(user.planExpiresAt)}.`
+      : "";
+    timeNote = `Top up first, or your next conversation will cut out.${expiryPart}`;
+  } else if (user?.planExpiresAt) {
     const days = daysUntil(user.planExpiresAt);
-    if (user.secondsRemaining <= 300 && days <= 7) return "Free trial";
-    return `Week Pass \u2014 expires in ${days} day${days !== 1 ? "s" : ""}`;
+    const planName =
+      user.secondsRemaining <= 300 && days <= 7 ? "free trial" : "Week Pass";
+    timeNote = `Your ${planName} ends on ${formatExpiryDate(user.planExpiresAt)}, in ${days} day${days === 1 ? "" : "s"}.`;
   }
 
-  const progressMax = PLANS.WEEK_PASS.seconds;
-  const progressPct = user
-    ? Math.min(100, (user.secondsRemaining / progressMax) * 100)
-    : 0;
-  const isLow = user ? user.secondsRemaining > 0 && user.secondsRemaining < 300 : false;
-  const isEmpty = user ? user.secondsRemaining <= 0 || !user.planActive : false;
+  const levelLabel = user?.level
+    ? user.level.charAt(0) + user.level.slice(1).toLowerCase()
+    : "beginner";
+  const coachMeta = fresh
+    ? "Speaking coach"
+    : `Speaking coach: ${getLanguageName(user?.targetLanguage ?? "")}, ${levelLabel}`;
+
+  const visibleRecent = showAllRecent ? conversations : conversations.slice(0, 3);
+  const toothCount = Math.min(8, LEARN_PATH.length);
 
   return (
-    <div className="min-h-screen bg-ink text-stone-100">
+    <div
+      className="yappr-focus-light min-h-screen bg-[#FFEDF3] px-6 pb-20 text-[#3B0A1E]"
+      style={{ fontSize: 18 }}
+    >
+      <style>{`
+        .db-acct:hover { background: #FFBDD5 !important; }
+        .db-item:hover { background: #FFEDF3 !important; }
+        .db-row { transition: background-color 0.2s; }
+        .db-row:hover { background: #FFCFE0 !important; }
+        .db-lip { transition: d 0.6s cubic-bezier(.2,.9,.3,1.3); }
+        @media (prefers-reduced-motion: reduce) {
+          .cta, .db-row, .db-lip { transition: none !important; }
+        }
+      `}</style>
+
       {paywallReason && (
         <Paywall reason={paywallReason} onClose={() => setPaywallReason(null)} />
       )}
 
       {paidToast && (
-        <div className="fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-xl bg-green-600/90 px-5 py-3 text-sm font-medium text-white shadow-lg backdrop-blur">
+        <div className="fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-full bg-[#3B0A1E] px-5 py-3 text-sm font-semibold text-white shadow-lg">
           Payment received, minutes added!
-          <button onClick={() => setPaidToast(false)} className="ml-3 opacity-70 hover:opacity-100">
+          <button
+            type="button"
+            onClick={() => setPaidToast(false)}
+            className="ml-3 text-[#FFD64A] hover:underline"
+          >
             Dismiss
           </button>
         </div>
       )}
 
-      {/* Header */}
-      <header className="flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-8">
-        <h1 className="font-display text-2xl font-bold tracking-tight text-pink">Yappr</h1>
-        <div className="flex items-center gap-4">
-          {user && (
-            <span className="text-sm text-stone-400">
-              {user.firstName ?? user.email}
+      <header className="mx-auto flex min-h-[88px] max-w-[1200px] items-center justify-between gap-6">
+        <Link
+          href="/dashboard"
+          aria-label="Yappr dashboard"
+          className="plain font-display text-[28px] font-black leading-[44px] text-[#3B0A1E] no-underline"
+          style={{ fontStretch: "120%" }}
+        >
+          Yappr
+        </Link>
+
+        <div
+          className="relative z-10"
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setMenu(false);
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setMenu(false);
+          }}
+        >
+          <button
+            type="button"
+            className="db-acct flex min-h-[48px] items-center gap-2.5 rounded-full border-0 bg-[#FFCFE0] pl-1.5 pr-3.5 font-bold text-[#3B0A1E]"
+            aria-expanded={menu}
+            aria-controls="account-menu"
+            onClick={() => setMenu((prev) => !prev)}
+          >
+            <span
+              aria-hidden="true"
+              className="grid h-9 w-9 place-items-center rounded-full bg-[#3B0A1E] text-white"
+            >
+              {initial}
             </span>
+            <span>{displayName}</span>
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M6 9.5l6 6 6-6" />
+            </svg>
+          </button>
+
+          {menu && (
+            <div
+              id="account-menu"
+              className="absolute right-0 top-[56px] flex w-[200px] flex-col rounded-[20px] border-2 border-[#3B0A1E] bg-white p-2 shadow-lg"
+            >
+              <button
+                type="button"
+                className="db-item flex min-h-[48px] items-center rounded-[12px] border-0 bg-transparent px-[18px] text-left font-semibold text-[#3B0A1E]"
+                onClick={() => {
+                  setMenu(false);
+                  router.push("/settings");
+                }}
+              >
+                Settings
+              </button>
+              <button
+                type="button"
+                className="db-item flex min-h-[48px] items-center rounded-[12px] border-0 bg-transparent px-[18px] text-left font-semibold text-[#3B0A1E]"
+                onClick={() => {
+                  setMenu(false);
+                  void signOut({ redirectUrl: "/" });
+                }}
+              >
+                Sign out
+              </button>
+            </div>
           )}
-          <button
-            onClick={() => router.push("/settings")}
-            className="rounded-full bg-white/10 px-3 py-1 text-sm transition hover:bg-white/20"
-          >
-            Settings
-          </button>
-          <button
-            onClick={() => signOut()}
-            className="rounded-full bg-white/10 px-3 py-1 text-sm transition hover:bg-white/20"
-          >
-            Sign out
-          </button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-8">
-        {/* Balance card */}
-        <section
-          className={`mb-10 rounded-2xl p-6 backdrop-blur ${
-            isLow
-              ? "bg-lip/10 ring-2 ring-lip/40"
-              : isEmpty
-                ? "bg-white/5 ring-2 ring-white/10"
-                : "bg-white/5"
-          }`}
+      <main className="mx-auto flex max-w-[1200px] flex-col gap-7 pt-3">
+        <h1
+          className="font-display m-0 font-black leading-none tracking-[-0.015em]"
+          style={{
+            fontStretch: "100%",
+            fontSize: "clamp(34px, 4.4vw, 56px)",
+            textWrap: "balance",
+          }}
         >
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex-1">
-              <div className="mb-1 flex items-center gap-3">
-                <p className="text-sm font-medium text-stone-400">Time remaining</p>
-                <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-medium text-stone-400">
-                  {getPlanLabel()}
-                </span>
+          {fresh
+            ? `Hi ${displayName}. Let’s get you talking.`
+            : `Hi ${displayName}. Ready to talk?`}
+        </h1>
+
+        {/* Talking time strip */}
+        <section
+          aria-label="Talking time"
+          className="flex flex-wrap items-center rounded-[28px] py-4 pl-5 pr-[18px]"
+          style={{
+            gap: "14px clamp(14px, 2vw, 24px)",
+            background: timeBg,
+            color: timeFg,
+          }}
+        >
+          <svg
+            viewBox="0 0 400 260"
+            aria-hidden="true"
+            className="block h-auto flex-none overflow-visible"
+            style={{ width: "clamp(60px, 7vw, 84px)" }}
+          >
+            <path className="db-lip" d={lips.outer} fill={lipFill} />
+            <path className="db-lip" d={lips.inner} fill="#3B0A1E" />
+          </svg>
+
+          <div className="flex min-w-0 flex-[1_1_200px] flex-col gap-[3px]">
+            <p role="status" className="m-0 text-[22px] font-bold leading-[1.25]">
+              {!user
+                ? "Checking your talking time..."
+                : out
+                  ? "You’re out of talking time"
+                  : `${sayDuration(seconds)} left to talk`}
+            </p>
+            <p className="m-0 leading-[1.45]">{timeNote}</p>
+          </div>
+
+          <button
+            type="button"
+            className="cta min-h-[52px] rounded-full px-7 text-[18px] font-bold"
+            onClick={() => setPaywallReason(getPaywallReason())}
+            style={{
+              border: `2px solid ${topLine}`,
+              background: topBg,
+              color: "#3B0A1E",
+            }}
+          >
+            Top up
+          </button>
+        </section>
+
+        {/* Two main feature cards */}
+        <div className="flex flex-wrap items-stretch gap-6">
+          {/* Speaking Coach Card */}
+          <section
+            aria-label="Speaking coach"
+            className="relative flex min-w-0 flex-[1.65_1_460px] flex-col overflow-hidden rounded-[44px_44px_44px_6px] bg-[#3B0A1E] text-white"
+          >
+            <div className="relative h-[118px] flex-none">
+              <div
+                role="img"
+                aria-label={`${doneCount} of ${LEARN_PATH.length} lessons done`}
+                className="absolute inset-0 flex px-2.5"
+              >
+                {Array.from({ length: toothCount }, (_, i) => {
+                  const x = (i + 0.5) / toothCount;
+                  const edge = 62 - 4 * x * (1 - x) * 24;
+                  const isDone = i < doneCount;
+                  const isNow = i === nextIdx && !fresh;
+                  const bg = isDone ? "#FFD64A" : isNow ? "#fff" : "#CFA9B8";
+                  const ink = isNow ? "#D4220E" : "#3B0A1E";
+                  return (
+                    <span
+                      key={i}
+                      className="min-w-0 flex-1 px-0.5"
+                      style={{ paddingTop: `${Math.round(edge - 14)}px` }}
+                    >
+                      <span
+                        className="font-display flex items-end justify-center pb-2 font-black leading-none"
+                        style={{
+                          height: isNow ? 66 : 52,
+                          borderRadius:
+                            "0 0 clamp(12px, 1.8vw, 22px) clamp(12px, 1.8vw, 22px)",
+                          background: bg,
+                          color: ink,
+                          fontSize: "clamp(16px, 1.7vw, 21px)",
+                        }}
+                      >
+                        {i + 1}
+                      </span>
+                    </span>
+                  );
+                })}
               </div>
-              <p className={`font-display text-4xl font-bold ${isLow ? "text-lip" : "text-butter"}`}>
-                {user ? formatTime(user.secondsRemaining) : "\u2014"}
-              </p>
-
-              {user && (
-                <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
-                  <div
-                    className={`h-full rounded-full transition-all ${isLow ? "bg-lip" : "bg-butter"}`}
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
-              )}
-
-              {user?.planExpiresAt && user.planActive && (
-                <p className="mt-2 text-sm text-stone-500">
-                  Expires {formatDate(user.planExpiresAt)}
-                </p>
-              )}
-              {user && !user.planActive && (
-                <p className="mt-2 text-sm text-lip">Plan expired</p>
-              )}
+              <svg
+                viewBox="0 0 600 70"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                className="pointer-events-none absolute left-0 top-0 block h-[70px] w-full"
+              >
+                <path d="M0,0H600V62Q300,14 0,62Z" fill="#D4220E" />
+              </svg>
             </div>
 
-            <div className="flex flex-col gap-2">
-              {isEmpty ? (
-                <button
-                  onClick={() => setPaywallReason(getPaywallReason())}
-                  className="cta rounded-full bg-lip px-6 py-2.5 font-semibold text-white"
+            <div
+              className="flex flex-1 flex-col items-start gap-3.5 pb-9 pt-[18px]"
+              style={{
+                paddingLeft: "clamp(24px, 3vw, 40px)",
+                paddingRight: "clamp(24px, 3vw, 40px)",
+              }}
+            >
+              <p className="m-0 text-[18px] font-semibold text-[#FFB0CE]">
+                {coachMeta}
+              </p>
+              <h2
+                className="font-display m-0 font-black leading-none tracking-[-0.01em]"
+                style={{
+                  fontStretch: "100%",
+                  fontSize: "clamp(32px, 3.8vw, 50px)",
+                  textWrap: "balance",
+                }}
+              >
+                {fresh ? "Learn a language by speaking it" : nextLesson.title}
+              </h2>
+              <p className="m-0 max-w-[28em] text-[19px] leading-[1.5]">
+                {fresh
+                  ? "Go step by step with short lessons, or jump into an everyday conversation."
+                  : nextLesson.goal}
+              </p>
+              <div className="mt-auto flex flex-wrap gap-3 pt-3.5">
+                <Link
+                  href={fresh ? "/onboarding" : "/coach"}
+                  className="cta cta-light inline-flex min-h-[60px] items-center gap-3 rounded-full bg-[#FFD64A] px-[30px] text-[20px] font-bold text-[#3B0A1E] no-underline"
                 >
-                  Get Week Pass
-                </button>
-              ) : isLow ? (
+                  {!fresh && !out && (
+                    <svg
+                      width="22"
+                      height="22"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="9" y="2.5" width="6" height="12" rx="3" />
+                      <path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3" />
+                    </svg>
+                  )}
+                  {fresh
+                    ? "Choose a language"
+                    : out
+                      ? `Look at lesson ${nextIdx + 1}`
+                      : `Start lesson ${nextIdx + 1}`}
+                </Link>
+
+                {!fresh && !out && (
+                  <Link
+                    href="/coach?tab=practice"
+                    className="cta inline-flex min-h-[60px] items-center rounded-full border-2 border-[#FFB0CE] px-7 text-[18px] font-bold text-white no-underline hover:text-[#FFD64A]"
+                  >
+                    Practise a conversation
+                  </Link>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* Live Translator Card */}
+          <section
+            aria-label="Live translator"
+            className="flex min-w-0 flex-[1_1_340px] flex-col items-start gap-3.5 rounded-[44px_44px_6px_44px] bg-[#A5DAF2] pb-9 pt-8 text-[#3B0A1E]"
+            style={{
+              paddingLeft: "clamp(24px, 2.6vw, 34px)",
+              paddingRight: "clamp(24px, 2.6vw, 34px)",
+            }}
+          >
+            <div aria-hidden="true" className="mb-2 flex w-full flex-col gap-2">
+              <span className="self-start rounded-[22px_22px_22px_4px] bg-white px-[18px] py-[11px] font-semibold leading-[1.3]">
+                Where is the station?
+              </span>
+              <span
+                lang="hi"
+                className="self-end rounded-[22px_22px_4px_22px] bg-[#3B0A1E] px-5 py-2 text-[23px] font-bold leading-[1.4] text-white"
+                style={{
+                  fontFamily:
+                    "'Baloo 2', 'Kohinoor Devanagari', 'Nirmala UI', sans-serif",
+                }}
+              >
+                स्टेशन कहाँ है?
+              </span>
+            </div>
+
+            <h2
+              className="font-display m-0 font-black leading-[1.05]"
+              style={{
+                fontStretch: "100%",
+                fontSize: "clamp(28px, 2.8vw, 36px)",
+              }}
+            >
+              Live translator
+            </h2>
+            <p className="m-0 text-[19px] leading-[1.5]">
+              Two people, one phone. Speak your language and they hear it in
+              theirs, in real time.
+            </p>
+            <p className="m-0 font-semibold leading-[1.45]">
+              {out
+                ? "Top up to use the translator."
+                : `Uses your time ${TRANSLATOR_RATE} times as fast, so you have ${sayDuration(seconds / TRANSLATOR_RATE)}.`}
+            </p>
+
+            <div className="mt-auto pt-3.5">
+              {!out ? (
+                <Link
+                  href="/translate"
+                  className="cta inline-flex min-h-[60px] items-center rounded-full bg-[#3B0A1E] px-[30px] text-[18px] font-bold text-white no-underline hover:text-[#FFD64A]"
+                >
+                  Start translating
+                </Link>
+              ) : (
                 <button
-                  onClick={() => setPaywallReason("low_balance")}
-                  className="cta rounded-full bg-lip px-6 py-2.5 font-semibold text-white"
+                  type="button"
+                  onClick={() => setPaywallReason(getPaywallReason())}
+                  className="cta min-h-[60px] rounded-full border-0 bg-[#3B0A1E] px-[30px] text-[18px] font-bold text-white"
                 >
                   Top up
                 </button>
-              ) : (
-                <button
-                  onClick={() => router.push("/pricing")}
-                  className="cta rounded-full bg-white/10 px-6 py-2.5 font-semibold text-stone-200 transition hover:bg-white/20"
-                >
-                  Buy minutes
-                </button>
               )}
             </div>
-          </div>
-        </section>
-
-        {/* Two feature cards (S5) */}
-        <section className="mb-10 grid gap-4 sm:grid-cols-2">
-          {/* Speaking Coach card */}
-          <button
-            onClick={() => router.push("/coach")}
-            className="group rounded-2xl bg-white/5 p-6 text-left transition hover:bg-white/10"
-          >
-            <div className="mb-3 text-3xl">&#127891;</div>
-            <h2 className="mb-1 font-display text-xl font-bold text-butter">
-              Speaking Coach
-            </h2>
-            <p className="mb-3 text-sm text-stone-400">
-              Learn a new language step by step or practice everyday conversations.
-            </p>
-            {user?.targetLanguage && (
-              <span className="rounded-full bg-butter/10 px-3 py-1 text-xs font-medium text-butter">
-                Learning {getLanguageName(user.targetLanguage)}
-                {" "}&middot;{" "}
-                {user.level.charAt(0) + user.level.slice(1).toLowerCase()}
-              </span>
-            )}
-          </button>
-
-          {/* Live Translator card */}
-          <button
-            onClick={() => router.push("/translate")}
-            className="group rounded-2xl bg-white/5 p-6 text-left transition hover:bg-white/10"
-          >
-            <div className="mb-3 text-3xl">&#127760;</div>
-            <h2 className="mb-1 font-display text-xl font-bold text-sky">
-              Live Translator
-            </h2>
-            <p className="mb-3 text-sm text-stone-400">
-              Two people, one phone. Speak your language and hear it in theirs, in real time.
-            </p>
-            <span className="rounded-full bg-sky/10 px-3 py-1 text-xs font-medium text-sky">
-              {user ? formatTime(Math.floor(user.secondsRemaining / TRANSLATOR_RATE)) : "--:--"} at {TRANSLATOR_RATE}&times; rate
-            </span>
-          </button>
-        </section>
+          </section>
+        </div>
 
         {/* Recent conversations */}
-        {conversations.length > 0 && (
-          <section>
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-display text-xl font-bold text-pink">
-                Recent conversations
-              </h2>
+        <section className="mt-9 flex flex-col gap-4">
+          <div className="flex min-h-[48px] items-center justify-between gap-5">
+            <h2
+              className="font-display m-0 font-black leading-[1.05]"
+              style={{
+                fontStretch: "100%",
+                fontSize: "clamp(26px, 2.6vw, 34px)",
+              }}
+            >
+              Recent conversations
+            </h2>
+            {conversations.length > 3 && (
               <button
-                onClick={() => router.push("/history")}
-                className="text-sm text-stone-400 transition hover:text-stone-200"
+                type="button"
+                className="plain min-h-[48px] flex-none border-0 bg-transparent p-0 font-bold text-[#3B0A1E] underline underline-offset-4"
+                aria-expanded={showAllRecent}
+                onClick={() => setShowAllRecent((prev) => !prev)}
               >
-                View all
+                {showAllRecent ? "Show fewer" : "View all"}
               </button>
-            </div>
-            <div className="space-y-2">
-              {conversations.slice(0, 5).map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => router.push(`/conversation/${c.id}`)}
-                  className="flex w-full items-center justify-between rounded-xl bg-white/5 px-5 py-4 text-left transition hover:bg-white/10"
-                >
-                  <div>
-                    <p className="font-medium capitalize text-stone-200">
-                      {c.scenario.replace(/-/g, " ")}
-                    </p>
-                    <p className="text-sm text-stone-500">
-                      <span className="rounded bg-white/10 px-1.5 py-0.5 text-xs">
-                        {c.mode === "LEARN" ? "Learn" : "Practice"}
+            )}
+          </div>
+
+          {conversations.length > 0 ? (
+            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              {visibleRecent.map((c) => {
+                const hasTalking = c.durationSeconds > 0;
+                const kind = c.mode === "LEARN" ? "Lesson" : "Practice";
+                const day = formatDateHeading(c.startedAt);
+                const mins = Math.max(1, Math.round(c.durationSeconds / 60));
+                const meta = hasTalking
+                  ? `${kind} ${day}, ${mins}\u00a0minute${mins === 1 ? "" : "s"}`
+                  : `${kind} ${day}, no\u00a0talking\u00a0yet`;
+                const href = hasTalking
+                  ? `/conversation/${c.id}`
+                  : c.mode === "LEARN"
+                    ? "/coach"
+                    : "/coach?tab=practice";
+
+                return (
+                  <li key={c.id}>
+                    <Link
+                      href={href}
+                      className="db-row flex min-h-[84px] items-center justify-between gap-5 rounded-[24px] bg-white py-3.5 pl-6 pr-5 text-[#3B0A1E] no-underline"
+                    >
+                      <span className="flex min-w-0 flex-col gap-[3px]">
+                        <span className="text-[21px] font-bold leading-[1.25]">
+                          {formatScenarioTitle(c.scenario)}
+                        </span>
+                        <span className="leading-[1.4] text-[#74445A]">
+                          {meta}
+                        </span>
                       </span>
-                      {" "}&middot;{" "}
-                      {formatDate(c.startedAt)} &middot;{" "}
-                      {formatTime(c.durationSeconds)}
-                    </p>
-                  </div>
-                  {c.overallScore !== null && (
-                    <span className="font-display text-2xl font-bold text-butter">
-                      {c.overallScore}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
+                      <span
+                        className="inline-flex flex-none items-center gap-1.5 font-bold"
+                        style={{ color: hasTalking ? "#3B0A1E" : "#C01C0A" }}
+                      >
+                        {hasTalking ? "See review" : "Try again"}
+                        <svg
+                          width="20"
+                          height="20"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M9.5 6l6 6-6 6" />
+                        </svg>
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="m-0 self-start rounded-[32px_32px_32px_6px] bg-[#FFCFE0] px-[30px] py-7 text-[20px] leading-[1.5]">
+              Nothing here yet. After your first conversation, you can come back
+              to its review from here.
+            </p>
+          )}
+        </section>
       </main>
     </div>
   );

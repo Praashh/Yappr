@@ -1,25 +1,26 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   LiveKitRoom,
   RoomAudioRenderer,
   useConnectionState,
   useDataChannel,
+  useRoomContext,
 } from "@livekit/components-react";
 import { ConnectionState } from "livekit-client";
 import { api } from "~/trpc/react";
 import { Paywall } from "~/components/Paywall";
 import type { PaywallReason } from "~/components/Paywall";
-import { LANGUAGES, getLanguageName } from "~/lib/languages";
 import { TRANSLATOR_RATE } from "~/lib/plans";
-
-function formatTime(seconds: number) {
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
+import {
+  LANGUAGES_UI,
+  buildLips,
+  getLanguageUI,
+  sayDuration,
+  useLanguageFonts,
+} from "~/lib/language-ui";
 
 interface Caption {
   id: string;
@@ -31,63 +32,72 @@ interface Caption {
   final: boolean;
 }
 
-/* ── Active translation session ───────────────────────────────── */
+const STORAGE_KEY = "yappr_translate_pair";
+
+/* ── Active LiveKit translation session ───────────────────────── */
 
 function TranslateRoom({
-  sessionId,
   maxSeconds,
   myLanguage,
   theirLanguage,
   onEnd,
 }: {
-  sessionId: string;
   maxSeconds: number;
   myLanguage: string;
   theirLanguage: string;
   onEnd: () => void;
 }) {
-  const [countdown, setCountdown] = useState(maxSeconds);
-  const [captions, setCaptions] = useState<Caption[]>([]);
-  const [showLowBanner, setShowLowBanner] = useState(false);
-  const [showPaywall, setShowPaywall] = useState(false);
-  const [direction, setDirection] = useState<"auto" | "me" | "them">("auto");
-  const [flipped, setFlipped] = useState(false);
-  const [agentJoined, setAgentJoined] = useState(false);
-  const [agentError, setAgentError] = useState(false);
-  const captionEndRef = useRef<HTMLDivElement>(null);
+  const room = useRoomContext();
   const connectionState = useConnectionState();
 
-  // Agent join timeout (T9)
+  const [countdown, setCountdown] = useState(maxSeconds);
+  const [captions, setCaptions] = useState<Caption[]>([]);
+  const [activeSide, setActiveSide] = useState<"me" | "them" | null>(null);
+  const [speakingSide, setSpeakingSide] = useState<"me" | "them" | null>(null);
+  const [turned, setTurned] = useState(true);
+  const [agentJoined, setAgentJoined] = useState(false);
+  const [agentError, setAgentError] = useState(false);
+  const [showPaywall, setShowPaywall] = useState(false);
+  const [mouthPulse, setMouthPulse] = useState(0.5);
+
+  const speakTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useLanguageFonts([myLanguage, theirLanguage]);
+
+  // Agent join timeout
   useEffect(() => {
     if (connectionState !== ConnectionState.Connected) return;
-
     const timeout = setTimeout(() => {
-      if (!agentJoined) {
-        setAgentError(true);
-      }
+      if (!agentJoined) setAgentError(true);
     }, 10000);
-
     return () => clearTimeout(timeout);
   }, [connectionState, agentJoined]);
 
   // Countdown
   useEffect(() => {
     if (connectionState !== ConnectionState.Connected || !agentJoined) return;
-
     const interval = setInterval(() => {
       setCountdown((prev) => {
         if (prev <= 1) {
           clearInterval(interval);
-          onEnd();
+          setActiveSide(null);
+          setSpeakingSide(null);
           return 0;
         }
-        if (prev === 61) setShowLowBanner(true);
         return prev - 1;
       });
     }, 1000);
-
     return () => clearInterval(interval);
-  }, [connectionState, agentJoined, onEnd]);
+  }, [connectionState, agentJoined]);
+
+  // Mouth animation pulse while listening or playing translation
+  useEffect(() => {
+    if (!activeSide && !speakingSide) return;
+    const id = setInterval(() => {
+      setMouthPulse(0.25 + Math.random() * 0.75);
+    }, 180);
+    return () => clearInterval(id);
+  }, [activeSide, speakingSide]);
 
   // Data channel for captions
   const onDataReceived = useCallback(
@@ -110,9 +120,20 @@ function TranslateRoom({
             }
             return [...prev, data];
           });
+
+          if (data.final) {
+            const listener: "me" | "them" =
+              data.speaker === "me" ? "them" : "me";
+            setActiveSide(null);
+            setSpeakingSide(listener);
+            if (speakTimeoutRef.current) clearTimeout(speakTimeoutRef.current);
+            speakTimeoutRef.current = setTimeout(() => {
+              setSpeakingSide(null);
+            }, 2400);
+          }
         }
       } catch {
-        // ignore
+        // ignore malformed payloads
       }
     },
     [],
@@ -120,33 +141,50 @@ function TranslateRoom({
 
   useDataChannel(onDataReceived);
 
-  // Send direction override
+  useEffect(() => {
+    return () => {
+      if (speakTimeoutRef.current) clearTimeout(speakTimeoutRef.current);
+    };
+  }, []);
+
   const sendDirection = useCallback(
-    (speaker: "auto" | "me" | "them") => {
-      setDirection(speaker);
-      // Direction data message would be sent via LiveKit data channel
-      // The agent reads this from the data channel
+    async (speaker: "auto" | "me" | "them") => {
+      try {
+        const payload = new TextEncoder().encode(
+          JSON.stringify({ type: "direction", speaker }),
+        );
+        await room.localParticipant.publishData(payload, { reliable: true });
+      } catch {
+        // ignore if room is disconnecting
+      }
     },
-    [],
+    [room],
   );
 
-  // Auto-scroll
-  useEffect(() => {
-    captionEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [captions]);
+  function handleTap(who: "me" | "them") {
+    if (countdown <= 0 || speakingSide) return;
+    if (activeSide === who) {
+      setActiveSide(null);
+      void sendDirection("auto");
+    } else {
+      setActiveSide(who);
+      void sendDirection(who);
+    }
+  }
 
   if (agentError) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-ink text-stone-100">
-        <p className="mb-2 text-lg font-semibold text-lip">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#3B0A1E] px-6 text-center text-white">
+        <p className="font-display mb-2 text-2xl font-black text-[#FFD64A]">
           Translator couldn&apos;t connect
         </p>
-        <p className="mb-6 text-sm text-stone-400">
+        <p className="mb-6 max-w-md text-[#FFB0CE]">
           The translator agent didn&apos;t respond. No minutes were charged.
         </p>
         <button
+          type="button"
           onClick={onEnd}
-          className="cta rounded-full bg-lip px-6 py-3 font-semibold text-white"
+          className="cta min-h-[56px] rounded-full border-0 bg-[#FFD64A] px-8 text-lg font-bold text-[#3B0A1E]"
         >
           Go back
         </button>
@@ -154,113 +192,264 @@ function TranslateRoom({
     );
   }
 
+  const over = countdown <= 0;
+  const latest = captions.length > 0 ? captions[captions.length - 1] : null;
+  const previous = captions.length > 1 ? captions[captions.length - 2] : null;
+
+  function buildSide(who: "me" | "them") {
+    const langId = who === "me" ? myLanguage : theirLanguage;
+    const L = getLanguageUI(langId);
+    const mine = who === "me";
+    const talking = !over && activeSide === who;
+    const hearing = !over && speakingSide === who;
+
+    let text = L.hi;
+    let prev = "";
+
+    if (latest) {
+      if (latest.speaker === who) {
+        text = latest.original || L.hi;
+      } else {
+        text = latest.translation || L.hi;
+      }
+      if (previous) {
+        prev =
+          previous.speaker === who ? previous.original : previous.translation;
+      }
+    }
+
+    const open = talking
+      ? 0.55 + mouthPulse * 0.4
+      : hearing
+        ? mouthPulse * 0.8
+        : 0.5;
+    const m = buildLips(open, 8);
+
+    const statusHint = over
+      ? L.tap
+      : talking
+        ? L.listen
+        : hearing
+          ? L.play
+          : connectionState !== ConnectionState.Connected
+            ? "Connecting..."
+            : !agentJoined
+              ? "Waking up..."
+              : L.tap;
+
+    return {
+      key: who,
+      id: L.id,
+      font: L.font,
+      dir: L.dir,
+      label: mine ? "Your side" : "Their side",
+      bg: mine ? "#FFD64A" : "#A5DAF2",
+      cls: mine ? "tr-me" : `tr-them ${turned ? "tr-turned" : ""}`,
+      text,
+      prev,
+      size: latest
+        ? "clamp(26px, 3.3vw, 46px)"
+        : "clamp(44px, 6vw, 84px)",
+      hint: statusHint,
+      m,
+      teeth: hearing ? 1 : 0,
+      mic: talking || hearing ? 0 : 1,
+      bars: talking ? 1 : 0,
+    };
+  }
+
+  const sides = [buildSide("them"), buildSide("me")];
+
   return (
-    <div
-      className="flex min-h-screen flex-col bg-ink text-stone-100"
-      style={{ transform: flipped ? "rotate(180deg)" : undefined }}
-    >
+    <div className="yappr-focus-dark text-[#3B0A1E]">
       {showPaywall && (
         <Paywall reason="low_balance" onClose={() => setShowPaywall(false)} />
       )}
 
-      {/* Top bar */}
-      <header className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-        <span className="font-display text-lg font-bold text-pink">Translate</span>
-        <div className="flex items-center gap-3">
-          <span
-            className={`font-mono text-lg font-bold ${countdown <= 60 ? "text-lip" : "text-butter"}`}
+      <div className="tr-live h-screen min-h-[620px] bg-[#3B0A1E]">
+        {sides.map((s) => (
+          <section
+            key={s.key}
+            className={`${s.cls} flex min-h-0 min-w-0 flex-col items-center justify-between gap-3 overflow-hidden`}
+            aria-label={s.label}
+            lang={s.id}
+            style={{
+              padding: "clamp(20px, 3vw, 44px)",
+              borderRadius: "clamp(28px, 3.4vw, 44px)",
+              background: s.bg,
+            }}
           >
-            {formatTime(countdown)}
-          </span>
-          <button
-            onClick={() => setFlipped(!flipped)}
-            className="rounded-full bg-white/10 px-3 py-1 text-xs"
-            title="Flip for the other person"
-          >
-            Flip
-          </button>
-        </div>
-      </header>
-
-      {showLowBanner && countdown > 0 && countdown <= 60 && (
-        <div className="flex items-center justify-center gap-3 bg-lip/20 px-4 py-2">
-          <span className="text-sm font-medium text-lip">1 minute left</span>
-          <button
-            onClick={() => setShowPaywall(true)}
-            className="rounded-full bg-lip px-3 py-1 text-xs font-semibold text-white"
-          >
-            Get more minutes
-          </button>
-        </div>
-      )}
-
-      {/* Language bar */}
-      <div className="flex items-center justify-center gap-4 border-b border-white/10 px-4 py-2 text-sm text-stone-400">
-        <span>{getLanguageName(myLanguage)}</span>
-        <span>&harr;</span>
-        <span>{getLanguageName(theirLanguage)}</span>
-      </div>
-
-      {/* Direction override (T6) */}
-      <div className="flex justify-center gap-2 px-4 py-2">
-        {(["auto", "me", "them"] as const).map((d) => (
-          <button
-            key={d}
-            onClick={() => sendDirection(d)}
-            className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-              direction === d
-                ? "bg-butter text-ink"
-                : "bg-white/5 text-stone-400 hover:bg-white/10"
-            }`}
-          >
-            {d === "auto" ? "Auto" : d === "me" ? "I'm speaking" : "They're speaking"}
-          </button>
-        ))}
-      </div>
-
-      {/* Connection status */}
-      {connectionState !== ConnectionState.Connected && (
-        <div className="py-8 text-center text-stone-400">Connecting...</div>
-      )}
-      {connectionState === ConnectionState.Connected && !agentJoined && !agentError && (
-        <div className="py-8 text-center text-stone-400">
-          Translator is waking up&hellip;
-        </div>
-      )}
-
-      {/* Captions (T5) */}
-      <div className="flex-1 overflow-y-auto px-4 py-4">
-        {captions.map((c) => (
-          <div
-            key={c.id}
-            className={`mb-3 ${c.speaker === "me" ? "text-right" : "text-left"}`}
-          >
-            <span
-              className={`inline-block max-w-[85%] rounded-2xl px-4 py-2 ${
-                c.speaker === "me"
-                  ? "bg-butter/20 text-stone-100"
-                  : "bg-white/10 text-stone-200"
-              }`}
+            <div
+              dir={s.dir}
+              aria-live="polite"
+              className="flex min-h-0 w-full max-w-[560px] flex-1 flex-col justify-center gap-3.5 text-center"
             >
-              <span className="block text-base">{c.translation}</span>
-              <span className="block text-xs text-stone-500">{c.original}</span>
-            </span>
-          </div>
-        ))}
-        <div ref={captionEndRef} />
-      </div>
+              {s.prev && (
+                <p
+                  className="tr-prev m-0 font-medium leading-[1.4]"
+                  style={{ fontSize: "clamp(17px, 1.7vw, 22px)" }}
+                >
+                  {s.prev}
+                </p>
+              )}
+              <p
+                className="m-0 font-extrabold leading-[1.22]"
+                style={{
+                  fontFamily: s.font,
+                  fontSize: s.size,
+                  textWrap: "balance",
+                }}
+              >
+                {s.text}
+              </p>
+            </div>
 
-      {/* Bottom */}
-      <div className="border-t border-white/10 p-4 text-center">
-        <p className="mb-2 text-xs text-stone-500">
-          Live translation uses minutes at {TRANSLATOR_RATE}&times;
-        </p>
-        <button
-          onClick={onEnd}
-          className="cta rounded-full bg-lip px-8 py-3 font-semibold text-white"
+            <button
+              type="button"
+              className="mouth flex-none rounded-[90px] border-0 bg-transparent p-0"
+              onClick={() => handleTap(s.key)}
+              disabled={over}
+              aria-label={s.hint}
+              style={{ width: "clamp(150px, 19vw, 250px)" }}
+            >
+              <svg
+                viewBox="0 0 400 260"
+                aria-hidden="true"
+                className="block h-auto w-full overflow-visible"
+              >
+                <defs>
+                  <clipPath id={`tr-cut-${s.key}`}>
+                    <path className="tr-lip" d={s.m.inner} />
+                  </clipPath>
+                </defs>
+                <path className="tr-lip" d={s.m.outer} fill="#D4220E" />
+                <path className="tr-lip" d={s.m.inner} fill="#3B0A1E" />
+                <g clipPath={`url(#tr-cut-${s.key})`}>
+                  <ellipse
+                    cx="200"
+                    cy={s.m.tongue}
+                    rx="84"
+                    ry="34"
+                    fill="#FF7DAE"
+                  />
+                  <g opacity={s.teeth}>
+                    {[87, 125, 163, 201, 239, 277].map((x) => (
+                      <rect
+                        key={x}
+                        x={x}
+                        y={s.m.ty}
+                        width="35"
+                        height="62"
+                        rx="11"
+                        fill="#fff"
+                      />
+                    ))}
+                  </g>
+                </g>
+                <g
+                  opacity={s.mic}
+                  transform="translate(170 98) scale(2.5)"
+                  fill="none"
+                  stroke="#fff"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                >
+                  <rect x="9" y="2.5" width="6" height="12" rx="3" fill="#fff" />
+                  <path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3" />
+                </g>
+                <g opacity={s.bars}>
+                  {[
+                    { x: 132, y: 130, h: 16, d: "0.00s" },
+                    { x: 148, y: 123, h: 30, d: "-0.17s" },
+                    { x: 164, y: 116, h: 44, d: "-0.34s" },
+                    { x: 180, y: 124, h: 28, d: "-0.51s" },
+                    { x: 196, y: 113, h: 50, d: "-0.68s" },
+                    { x: 212, y: 123, h: 30, d: "-0.85s" },
+                    { x: 228, y: 117, h: 42, d: "-1.02s" },
+                    { x: 244, y: 125, h: 26, d: "-1.19s" },
+                    { x: 260, y: 130, h: 16, d: "-1.36s" },
+                  ].map((b) => (
+                    <rect
+                      key={b.x}
+                      className="mb"
+                      x={b.x}
+                      y={b.y}
+                      width="8"
+                      height={b.h}
+                      rx="4"
+                      fill="#FFD64A"
+                      style={{ animationDelay: b.d }}
+                    />
+                  ))}
+                </g>
+              </svg>
+            </button>
+
+            <p
+              dir={s.dir}
+              role="status"
+              className="m-0 flex-none text-[19px] font-bold leading-[1.3]"
+            >
+              {s.hint}
+            </p>
+          </section>
+        ))}
+
+        {/* Middle control bar */}
+        <div
+          className="tr-mid flex items-center justify-between gap-3 text-white"
+          style={{ padding: "0 clamp(14px, 2vw, 28px)" }}
         >
-          Stop
-        </button>
+          <button
+            type="button"
+            className="cta min-h-[48px] rounded-full border-2 border-[#FFB0CE] bg-transparent px-[22px] font-bold text-white"
+            onClick={onEnd}
+          >
+            End
+          </button>
+
+          <p
+            role="status"
+            className="m-0 text-center font-semibold leading-[1.3]"
+          >
+            {over ? "Out of time" : `${sayDuration(countdown)} left`}
+          </p>
+
+          {over ? (
+            <button
+              type="button"
+              className="cta cta-light min-h-[48px] rounded-full border-0 bg-[#FFD64A] px-[22px] font-bold text-[#3B0A1E]"
+              onClick={() => setShowPaywall(true)}
+            >
+              Top up
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="tr-turn cta h-12 w-12 place-items-center rounded-full border-0 bg-[#61203A] p-0 text-white"
+                aria-pressed={turned}
+                aria-label="Turn their side to face them"
+                onClick={() => setTurned((prev) => !prev)}
+              >
+                <svg
+                  width="22"
+                  height="22"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5M19.5 3.5v4h-4" />
+                </svg>
+              </button>
+              <span className="tr-turn-gap w-[82px]" />
+            </>
+          )}
+        </div>
       </div>
 
       <RoomAudioRenderer />
@@ -268,12 +457,12 @@ function TranslateRoom({
   );
 }
 
-/* ── Setup screen ─────────────────────────────────────────────── */
+/* ── Setup screen + Live wrapper ─────────────────────────────── */
 
 export default function TranslatePage() {
-  const router = useRouter();
-  const [myLang, setMyLang] = useState("");
-  const [theirLang, setTheirLang] = useState("");
+  const [myLang, setMyLang] = useState("en");
+  const [theirLang, setTheirLang] = useState("hi");
+  const [pairInitialized, setPairInitialized] = useState(false);
   const [paywallReason, setPaywallReason] = useState<PaywallReason | null>(null);
   const [sessionData, setSessionData] = useState<{
     sessionId: string;
@@ -286,8 +475,49 @@ export default function TranslatePage() {
   const user = userQuery.data;
   const utils = api.useUtils();
 
+  useLanguageFonts(["hi", "ar", "ja"]);
+
+  // Initialize language pair from localStorage or user's saved languages
+  useEffect(() => {
+    if (pairInitialized) return;
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as { me?: string; them?: string };
+        if (parsed.me && parsed.them && parsed.me !== parsed.them) {
+          setMyLang(parsed.me);
+          setTheirLang(parsed.them);
+          setPairInitialized(true);
+          return;
+        }
+      }
+    } catch {
+      // ignore localStorage errors
+    }
+    if (user) {
+      const me = user.nativeLanguage || "en";
+      const them =
+        user.targetLanguage && user.targetLanguage !== me
+          ? user.targetLanguage
+          : me === "hi"
+            ? "en"
+            : "hi";
+      setMyLang(me);
+      setTheirLang(them);
+      setPairInitialized(true);
+    }
+  }, [user, pairInitialized]);
+
   const startMutation = api.translator.start.useMutation({
     onSuccess(data) {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({ me: myLang, them: theirLang }),
+        );
+      } catch {
+        // ignore
+      }
       setSessionData(data);
     },
     onError(err) {
@@ -300,9 +530,27 @@ export default function TranslatePage() {
   const endMutation = api.translator.end.useMutation({
     onSuccess() {
       setSessionData(null);
-      utils.user.me.invalidate();
+      void utils.user.me.invalidate();
     },
   });
+
+  function pickLanguage(side: "me" | "them", id: string) {
+    if (side === "me") {
+      if (id === theirLang) {
+        setMyLang(theirLang);
+        setTheirLang(myLang);
+      } else {
+        setMyLang(id);
+      }
+    } else {
+      if (id === myLang) {
+        setMyLang(theirLang);
+        setTheirLang(myLang);
+      } else {
+        setTheirLang(id);
+      }
+    }
+  }
 
   function handleSwap() {
     setMyLang(theirLang);
@@ -320,138 +568,390 @@ export default function TranslatePage() {
     }
   }, [sessionData, endMutation]);
 
-  // End on unmount + sendBeacon (T8)
   useEffect(() => {
     return () => {
       if (sessionData) {
-        // Best-effort end via beacon
         navigator.sendBeacon?.(
           "/api/beacon",
-          JSON.stringify({ type: "translator_end", sessionId: sessionData.sessionId }),
+          JSON.stringify({
+            type: "translator_end",
+            sessionId: sessionData.sessionId,
+          }),
         );
       }
     };
   }, [sessionData]);
 
-  if (sessionData) {
-    return (
-      <LiveKitRoom
-        serverUrl={sessionData.serverUrl}
-        token={sessionData.token}
-        connect={true}
-        audio={true}
-        video={false}
-      >
-        <TranslateRoom
-          sessionId={sessionData.sessionId}
-          maxSeconds={sessionData.maxSeconds}
-          myLanguage={myLang}
-          theirLanguage={theirLang}
-          onEnd={handleEnd}
-        />
-      </LiveKitRoom>
-    );
-  }
+  const translatingSeconds = user
+    ? Math.floor(user.secondsRemaining / TRANSLATOR_RATE)
+    : 0;
+  const over = user ? translatingSeconds <= 0 || !user.planActive : false;
+  const low = user ? translatingSeconds < 120 : false;
 
-  // Balance in translator time
-  const translatorMinutes = user
-    ? formatTime(Math.floor(user.secondsRemaining / TRANSLATOR_RATE))
-    : "--:--";
+  const meUI = getLanguageUI(myLang);
+  const themUI = getLanguageUI(theirLang);
 
   return (
-    <div className="min-h-screen bg-ink text-stone-100">
-      {paywallReason && (
-        <Paywall reason={paywallReason} onClose={() => setPaywallReason(null)} />
+    <div className="text-[#3B0A1E]" style={{ fontSize: 18 }}>
+      <style>{`
+        .tr-lip { transition: d 0.22s ease-out; }
+        .tr-lang { transition: scale 0.15s; }
+        .tr-lang:hover { scale: 1.03; }
+        .tr-lang:active { scale: 0.97; }
+        .tr-swap {
+          left: 50%; top: 50%; translate: -50% -50%;
+          transition: rotate 0.35s cubic-bezier(.2,.9,.3,1.3);
+        }
+        .tr-swap:hover { rotate: 180deg; }
+        .tr-bar-top > * { flex: 1 1 0; }
+        .tr-bar-top > h1 { flex: 0 0 auto; }
+        .tr-live {
+          display: grid;
+          box-sizing: border-box;
+          padding: 0 12px 12px;
+          gap: 0 12px;
+          grid-template: "mid mid" 76px "me them" minmax(0,1fr) / minmax(0,1fr) minmax(0,1fr);
+        }
+        .tr-me { grid-area: me; }
+        .tr-them { grid-area: them; }
+        .tr-mid { grid-area: mid; }
+        .tr-turn { display: none; }
+        .tr-live p { word-break: auto-phrase; }
+        @media (max-width: 860px) {
+          .tr-swap { rotate: 90deg; }
+          .tr-swap:hover { rotate: 270deg; }
+          .tr-live {
+            padding: 8px;
+            gap: 0;
+            grid-template: "them" minmax(0,1fr) "mid" 68px "me" minmax(0,1fr) / minmax(0,1fr);
+          }
+          .tr-turned { rotate: 180deg; }
+          .tr-turn { display: grid; }
+          .tr-turn-gap { display: none; }
+          .tr-go {
+            position: sticky;
+            bottom: 0;
+            margin: 0 -24px;
+            padding: 12px 16px 16px;
+            background: #FFEDF3;
+          }
+          .tr-go > button { flex: 1; max-width: 460px; }
+        }
+        @media (max-width: 560px) {
+          .tr-side-gap { display: none; }
+          .tr-bar-top > h1 { text-align: right !important; }
+        }
+        @media (max-height: 900px) and (max-width: 860px) {
+          .tr-prev { display: none; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .mb { animation: none !important; }
+          .tr-lip, .mouth, .cta, .tr-lang, .tr-swap { transition: none !important; }
+        }
+      `}</style>
+
+      {sessionData ? (
+        <LiveKitRoom
+          serverUrl={sessionData.serverUrl}
+          token={sessionData.token}
+          connect={true}
+          audio={true}
+          video={false}
+        >
+          <TranslateRoom
+            maxSeconds={sessionData.maxSeconds}
+            myLanguage={myLang}
+            theirLanguage={theirLang}
+            onEnd={handleEnd}
+          />
+        </LiveKitRoom>
+      ) : (
+        <div className="yappr-focus-light min-h-screen bg-[#FFEDF3] px-6 pb-14">
+          {paywallReason && (
+            <Paywall
+              reason={paywallReason}
+              onClose={() => setPaywallReason(null)}
+            />
+          )}
+
+          <header className="tr-bar-top mx-auto flex min-h-[88px] max-w-[1200px] items-center justify-between gap-4">
+            <Link
+              href="/dashboard"
+              className="plain inline-flex min-h-[44px] items-center gap-1.5 font-semibold text-[#3B0A1E] no-underline hover:text-[#D4220E]"
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M14.5 6l-6 6 6 6" />
+              </svg>
+              Dashboard
+            </Link>
+
+            <h1
+              className="font-display m-0 text-center font-black leading-[1.1]"
+              style={{
+                fontStretch: "110%",
+                fontSize: "clamp(20px, 2.4vw, 26px)",
+              }}
+            >
+              Live translator
+            </h1>
+
+            <span className="tr-side-gap" />
+          </header>
+
+          <main className="mx-auto flex max-w-[1200px] flex-col gap-6">
+            {/* Time banner */}
+            <section
+              aria-label="Translating time"
+              className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-[28px] py-3.5 pl-6 pr-4"
+              style={{
+                background: low ? "#D4220E" : "#FFCFE0",
+                color: low ? "#fff" : "#3B0A1E",
+              }}
+            >
+              <p
+                role="status"
+                className="m-0 min-w-0 flex-[1_1_240px] leading-[1.45]"
+              >
+                <strong className="text-[20px]">
+                  {!user
+                    ? "Checking translating time..."
+                    : over
+                      ? "You’re out of translating time."
+                      : `${sayDuration(translatingSeconds)} of translating left.`}
+                </strong>{" "}
+                {low
+                  ? "Top up first, or the conversation will cut out."
+                  : `Translating uses your time ${TRANSLATOR_RATE} times as fast as a lesson.`}
+              </p>
+
+              <button
+                type="button"
+                className="cta min-h-[48px] rounded-full px-[26px] font-bold text-[#3B0A1E]"
+                onClick={() =>
+                  setPaywallReason(
+                    over
+                      ? user?.planActive
+                        ? "out_of_minutes"
+                        : "plan_expired"
+                      : "low_balance",
+                  )
+                }
+                style={{
+                  border: `2px solid ${low ? "#fff" : "#3B0A1E"}`,
+                  background: low ? "#fff" : "transparent",
+                }}
+              >
+                Top up
+              </button>
+            </section>
+
+            {/* Dual language cards + swap button */}
+            <div className="relative flex flex-wrap gap-5">
+              {/* I speak */}
+              <section
+                aria-label="I speak"
+                className="flex min-w-0 flex-[1_1_400px] flex-col gap-[22px] rounded-[44px_44px_44px_6px] bg-[#FFD64A] pb-[34px] pt-[30px]"
+                style={{
+                  paddingLeft: "clamp(22px, 3vw, 40px)",
+                  paddingRight: "clamp(22px, 3vw, 40px)",
+                }}
+              >
+                <div className="flex flex-col gap-1">
+                  <h2 className="m-0 text-[20px] font-bold">I speak</h2>
+                  <p
+                    lang={meUI.id}
+                    dir={meUI.dir}
+                    aria-hidden="true"
+                    className="m-0 min-h-[1.35em] whitespace-nowrap text-left font-extrabold leading-[1.35]"
+                    style={{
+                      fontFamily: meUI.font,
+                      fontSize: "clamp(46px, 5.6vw, 78px)",
+                    }}
+                  >
+                    {meUI.hi}
+                  </p>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="I speak"
+                  className="grid gap-2"
+                  style={{
+                    gridTemplateColumns:
+                      "repeat(auto-fill, minmax(min(112px, 100%), 1fr))",
+                  }}
+                >
+                  {LANGUAGES_UI.map((l) => {
+                    const on = myLang === l.id;
+                    return (
+                      <button
+                        key={l.id}
+                        type="button"
+                        className="tr-lang flex min-h-[60px] flex-col justify-center rounded-[18px] px-3 py-1.5 text-left"
+                        aria-pressed={on}
+                        aria-label={l.en}
+                        onClick={() => pickLanguage("me", l.id)}
+                        style={{
+                          border: `2px solid ${on ? "#3B0A1E" : "transparent"}`,
+                          background: on ? "#3B0A1E" : "#FFE690",
+                          color: on ? "#fff" : "#3B0A1E",
+                        }}
+                      >
+                        <span
+                          lang={l.id}
+                          className="text-[18px] font-bold leading-[1.25]"
+                        >
+                          {l.name}
+                        </span>
+                        {l.name !== l.en && (
+                          <span className="text-[15px] leading-[1.25]">
+                            {l.en}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* They speak */}
+              <section
+                aria-label="They speak"
+                className="flex min-w-0 flex-[1_1_400px] flex-col gap-[22px] rounded-[44px_44px_6px_44px] bg-[#A5DAF2] pb-[34px] pt-[30px]"
+                style={{
+                  paddingLeft: "clamp(22px, 3vw, 40px)",
+                  paddingRight: "clamp(22px, 3vw, 40px)",
+                }}
+              >
+                <div className="flex flex-col gap-1">
+                  <h2 className="m-0 text-[20px] font-bold">They speak</h2>
+                  <p
+                    lang={themUI.id}
+                    dir={themUI.dir}
+                    aria-hidden="true"
+                    className="m-0 min-h-[1.35em] whitespace-nowrap text-left font-extrabold leading-[1.35]"
+                    style={{
+                      fontFamily: themUI.font,
+                      fontSize: "clamp(46px, 5.6vw, 78px)",
+                    }}
+                  >
+                    {themUI.hi}
+                  </p>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="They speak"
+                  className="grid gap-2"
+                  style={{
+                    gridTemplateColumns:
+                      "repeat(auto-fill, minmax(min(112px, 100%), 1fr))",
+                  }}
+                >
+                  {LANGUAGES_UI.map((l) => {
+                    const on = theirLang === l.id;
+                    return (
+                      <button
+                        key={l.id}
+                        type="button"
+                        className="tr-lang flex min-h-[60px] flex-col justify-center rounded-[18px] px-3 py-1.5 text-left"
+                        aria-pressed={on}
+                        aria-label={l.en}
+                        onClick={() => pickLanguage("them", l.id)}
+                        style={{
+                          border: `2px solid ${on ? "#3B0A1E" : "transparent"}`,
+                          background: on ? "#3B0A1E" : "#CBEAF8",
+                          color: on ? "#fff" : "#3B0A1E",
+                        }}
+                      >
+                        <span
+                          lang={l.id}
+                          className="text-[18px] font-bold leading-[1.25]"
+                        >
+                          {l.name}
+                        </span>
+                        {l.name !== l.en && (
+                          <span className="text-[15px] leading-[1.25]">
+                            {l.en}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Center swap button */}
+              <button
+                type="button"
+                className="tr-swap absolute grid h-[68px] w-[68px] place-items-center rounded-full border-[5px] border-[#FFEDF3] bg-[#3B0A1E] text-white"
+                aria-label="Swap languages"
+                onClick={handleSwap}
+              >
+                <svg
+                  width="26"
+                  height="26"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 8.5h15M15 4.5l4 4-4 4M20 15.5H5M9 11.5l-4 4 4 4" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="flex flex-col items-center gap-3.5 pt-1 text-center">
+              <p
+                className="m-0 max-w-[34em] leading-[1.5]"
+                style={{ textWrap: "balance" }}
+              >
+                Put the phone between you. Each person taps their own side to
+                talk.
+              </p>
+            </div>
+
+            <div className="tr-go flex justify-center">
+              <button
+                type="button"
+                className="cta min-h-[68px] rounded-full border-0 bg-[#3B0A1E] font-bold text-white disabled:opacity-50"
+                disabled={startMutation.isPending}
+                onClick={
+                  over
+                    ? () =>
+                        setPaywallReason(
+                          user?.planActive ? "out_of_minutes" : "plan_expired",
+                        )
+                    : handleStart
+                }
+                style={{
+                  padding: "0 clamp(14px, 3vw, 44px)",
+                  fontSize: "clamp(18px, 1.8vw, 22px)",
+                }}
+              >
+                {startMutation.isPending
+                  ? "Starting..."
+                  : over
+                    ? "Top up to translate"
+                    : `Translate ${meUI.en} and ${themUI.en}`}
+              </button>
+            </div>
+          </main>
+        </div>
       )}
-
-      <header className="flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-8">
-        <button
-          onClick={() => router.push("/dashboard")}
-          className="text-sm text-stone-400 hover:text-stone-200"
-        >
-          &larr; Dashboard
-        </button>
-        <span className="font-display text-lg font-bold text-pink">Live Translator</span>
-        <div className="w-16" />
-      </header>
-
-      <main className="mx-auto flex max-w-md flex-col items-center px-4 py-12">
-        <p className="mb-2 text-sm text-stone-400">
-          Translator time: <span className="font-mono font-bold text-butter">{translatorMinutes}</span>
-        </p>
-        <p className="mb-8 text-xs text-stone-500">
-          Live translation uses minutes at {TRANSLATOR_RATE}&times;
-        </p>
-
-        {/* My language */}
-        <div className="mb-4 w-full">
-          <label className="mb-2 block text-sm font-medium text-stone-400">
-            My language
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            {LANGUAGES.map((l) => (
-              <button
-                key={l.code}
-                onClick={() => setMyLang(l.code)}
-                className={`rounded-xl px-3 py-2.5 text-sm text-left transition ${
-                  myLang === l.code
-                    ? "bg-butter text-ink font-semibold"
-                    : "bg-white/5 hover:bg-white/10"
-                }`}
-              >
-                {l.flag} {l.name}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Swap button */}
-        <button
-          onClick={handleSwap}
-          disabled={!myLang || !theirLang}
-          className="mb-4 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold transition hover:bg-white/20 disabled:opacity-30"
-        >
-          &uarr;&darr; Swap
-        </button>
-
-        {/* Their language */}
-        <div className="mb-8 w-full">
-          <label className="mb-2 block text-sm font-medium text-stone-400">
-            Their language
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            {LANGUAGES.map((l) => (
-              <button
-                key={l.code}
-                onClick={() => setTheirLang(l.code)}
-                disabled={l.code === myLang}
-                className={`rounded-xl px-3 py-2.5 text-sm text-left transition ${
-                  theirLang === l.code
-                    ? "bg-sky text-ink font-semibold"
-                    : l.code === myLang
-                      ? "cursor-not-allowed bg-white/[0.02] opacity-30"
-                      : "bg-white/5 hover:bg-white/10"
-                }`}
-              >
-                {l.flag} {l.name}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Start */}
-        <button
-          onClick={handleStart}
-          disabled={!myLang || !theirLang || myLang === theirLang || startMutation.isPending}
-          className="cta w-full rounded-full bg-lip py-4 text-lg font-bold text-white disabled:opacity-40"
-        >
-          {startMutation.isPending ? "Starting..." : "Start Translating"}
-        </button>
-
-        {myLang === theirLang && myLang && (
-          <p className="mt-2 text-sm text-lip">Languages must be different</p>
-        )}
-      </main>
     </div>
   );
 }
