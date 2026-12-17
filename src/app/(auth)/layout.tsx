@@ -40,8 +40,7 @@ export default function AuthLayout({
   return (
     <div className="yappr-focus-light flex min-h-screen flex-wrap bg-[#FFEDF3] text-[18px] text-[#3B0A1E]">
       <main
-        className="flex min-w-0 flex-[1_1_440px] flex-col gap-10 pb-14"
-        style={{ padding: "32px clamp(24px, 6vw, 88px) 56px" }}
+        className="flex min-w-0 flex-[1_1_440px] flex-col gap-[14px] px-6 pt-[14px] pb-8 md:gap-10 md:px-[clamp(24px,6vw,88px)] md:pt-8 md:pb-14"
       >
         <Link
           href="/"
@@ -50,12 +49,12 @@ export default function AuthLayout({
         >
           Yappr
         </Link>
-        <div className="my-auto flex w-full max-w-[440px] flex-col gap-8">
+        <div className="my-0 flex w-full max-w-[440px] flex-col gap-[22px] md:my-auto md:gap-8">
           {children}
         </div>
       </main>
 
-      <div className="relative min-h-[320px] min-w-0 flex-[1_1_440px] overflow-hidden bg-[#FFB0CE]">
+      <div className="order-first relative h-[150px] w-full flex-none overflow-hidden bg-[#FFB0CE] md:order-none md:h-auto md:min-h-[320px] md:w-auto md:min-w-0 md:flex-[1_1_440px]">
         <svg
           viewBox="200 0 1040 980"
           preserveAspectRatio="xMidYMid slice"

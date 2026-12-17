@@ -200,7 +200,7 @@ function OnboardingContent() {
         }
       `}</style>
 
-      <header className="mx-auto flex min-h-[88px] w-full max-w-[1200px] items-center justify-between gap-4">
+      <header className="mx-auto flex min-h-[68px] w-full max-w-[1200px] items-center justify-between gap-4 md:min-h-[88px]">
         <span
           className="font-display text-[28px] font-black leading-[44px]"
           style={{ fontStretch: "120%" }}
@@ -212,15 +212,14 @@ function OnboardingContent() {
         </p>
       </header>
 
-      <main className="mx-auto flex w-full max-w-[1200px] flex-1 flex-wrap items-center gap-x-[72px] gap-y-9">
+      <main className="mx-auto flex w-full max-w-[1200px] flex-1 flex-wrap content-start items-start gap-[26px] md:content-normal md:items-center md:gap-x-[72px] md:gap-y-9">
         {/* Left column: dynamic sentence + reactive mouth */}
-        <div className="flex min-w-0 flex-[1_1_360px] flex-col items-center gap-[26px]">
+        <div className="flex min-w-0 flex-[1_1_100%] flex-col items-center gap-[26px] md:flex-[1_1_360px]">
           <div
-            className="font-display flex w-full flex-col gap-1.5 rounded-[44px_44px_44px_6px] bg-white font-black leading-[1.3]"
+            className="font-display flex w-full flex-col gap-1.5 rounded-[44px_44px_44px_6px] bg-white text-[23px] leading-[1.25] font-black md:text-[clamp(25px,2.7vw,36px)] md:leading-[1.3]"
             style={{
               padding: "clamp(22px, 2.6vw, 34px) clamp(24px, 2.8vw, 36px)",
               fontStretch: "100%",
-              fontSize: "clamp(25px, 2.7vw, 36px)",
             }}
           >
             {said.map((p) => {
@@ -295,16 +294,15 @@ function OnboardingContent() {
         </div>
 
         {/* Right column: question & options */}
-        <section className="flex min-w-0 flex-[1.35_1_440px] flex-col gap-[26px]">
+        <section className="flex min-w-0 flex-[1.35_1_440px] flex-col gap-[18px] md:gap-[26px]">
           <div className="flex flex-col gap-2.5">
             <h1
               ref={headingRef}
               tabIndex={-1}
-              className="font-display m-0 font-black leading-none tracking-[-0.015em] outline-none"
+              className="font-display m-0 text-[30px] leading-none font-black tracking-[-0.015em] outline-none md:text-[clamp(34px,4.4vw,58px)]"
               style={{
                 fontStretch: "100%",
                 textWrap: "balance",
-                fontSize: "clamp(34px, 4.4vw, 58px)",
               }}
             >
               {titles[step]}
@@ -333,7 +331,7 @@ function OnboardingContent() {
                     <button
                       key={l.id}
                       type="button"
-                      className="ob-opt flex min-h-[92px] flex-col justify-center gap-0.5 rounded-[24px_24px_24px_6px] border-0 px-[18px] py-3 text-left"
+                      className="ob-opt flex min-h-[78px] flex-col justify-center gap-0.5 rounded-[24px_24px_24px_6px] border-0 px-4 py-2.5 text-left md:min-h-[92px] md:px-[18px] md:py-3"
                       aria-pressed={on}
                       onClick={() =>
                         answer(isLearnStep ? { learn: l.id } : { speak: l.id })
@@ -378,7 +376,7 @@ function OnboardingContent() {
                   <button
                     key={l.value}
                     type="button"
-                    className="ob-opt flex min-h-[104px] flex-col justify-center gap-1 rounded-[30px_30px_30px_6px] border-0 px-[26px] py-4 text-left"
+                    className="ob-opt flex min-h-[92px] flex-col justify-center gap-1 rounded-[30px_30px_30px_6px] border-0 px-[22px] py-3.5 text-left md:min-h-[104px] md:px-[26px] md:py-4"
                     aria-pressed={on}
                     onClick={() => answer({ level: l.value })}
                     style={{
@@ -426,12 +424,12 @@ function OnboardingContent() {
                 </p>
               )}
 
-              <div className="flex flex-wrap gap-3">
+              <div className="flex w-full flex-wrap gap-3 md:w-auto">
                 <button
                   type="button"
                   disabled={setLanguageMutation.isPending}
                   onClick={() => saveAndGo("/coach")}
-                  className="cta cta-light inline-flex min-h-[64px] items-center gap-3 rounded-full border-0 bg-[#FFD64A] px-[34px] text-[21px] font-bold text-[#3B0A1E] disabled:opacity-60"
+                  className="cta cta-light inline-flex min-h-[64px] w-full items-center justify-center gap-3 rounded-full border-0 bg-[#FFD64A] px-[34px] text-[21px] font-bold text-[#3B0A1E] disabled:opacity-60 md:w-auto"
                 >
                   <svg
                     width="22"

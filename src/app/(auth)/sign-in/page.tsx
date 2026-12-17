@@ -89,10 +89,9 @@ export default function SignInPage() {
     <>
       <div className="flex flex-col gap-3.5">
         <h1
-          className="font-display m-0 leading-none font-black"
+          className="font-display m-0 text-[30px] leading-none font-black md:text-[clamp(36px,4vw,54px)]"
           style={{
             fontStretch: "100%",
-            fontSize: "clamp(36px, 4vw, 54px)",
             letterSpacing: "-0.015em",
           }}
         >

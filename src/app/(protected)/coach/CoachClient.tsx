@@ -10,6 +10,7 @@ import { LEARN_PATH, getStepBySlug } from "~/lib/learn-path";
 import { getLanguageName, getVoice } from "~/lib/languages";
 import { getLanguageUI, useLanguageFonts } from "~/lib/language-ui";
 import { PracticeIllustration } from "~/components/coach/PracticeIllustrations";
+import { MobileNav } from "~/components/ui/MobileNav";
 import type { ReplyHint } from "~/lib/scoring";
 
 type Tab = "learn" | "practice";
@@ -550,7 +551,7 @@ function CoachContent() {
         )}
 
         {/* Top bar */}
-        <header className="mx-auto flex w-full max-w-[1200px] items-center justify-between px-6 py-6">
+        <header className="mx-auto flex w-full max-w-[1200px] items-center justify-between px-5 py-5 md:px-6 md:py-6">
           <button
             type="button"
             disabled={endMutation.isPending || isRecording}
@@ -568,7 +569,7 @@ function CoachContent() {
             {endMutation.isPending ? "Saving..." : "End"}
           </button>
 
-          <h1 className="font-display m-0 text-lg font-black tracking-tight text-white sm:text-xl">
+          <h1 className="font-display m-0 hidden text-lg font-black tracking-tight text-white md:block md:text-xl">
             {activeMeta.title}
           </h1>
 
@@ -612,10 +613,35 @@ function CoachContent() {
           </div>
         )}
 
+        {/* Compact goals strip on mobile */}
+        {activeMeta.goals.length > 0 && (
+          <ul
+            aria-label="Your goals"
+            className="mx-auto mb-3.5 flex w-full max-w-[1160px] list-none flex-wrap gap-x-[18px] gap-y-2 px-5 lg:hidden"
+          >
+            {activeMeta.goals.map((goal, idx) => {
+              const done = completedGoals.includes(idx);
+              return (
+                <li
+                  key={goal}
+                  className="flex items-center gap-2 text-base font-semibold text-white"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-[22px] w-[22px] flex-none rounded-full border-2 border-[#FFD64A]"
+                    style={{ background: done ? "#FFD64A" : "transparent" }}
+                  />
+                  <span>{goal}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
         {/* Main 2-column Practice area */}
-        <main className="mx-auto grid w-full max-w-[1160px] flex-1 grid-cols-1 items-center gap-10 px-6 pb-12 pt-4 lg:grid-cols-[0.88fr_1.12fr]">
+        <main className="mx-auto flex w-full max-w-[1160px] flex-1 flex-col gap-6 px-5 pb-4 pt-2 lg:grid lg:grid-cols-[0.88fr_1.12fr] lg:items-center lg:gap-10 lg:px-6 lg:pb-12 lg:pt-4">
           {/* Left column: Mouth mic OR Completion screen + Goals */}
-          <div className="flex flex-col items-center text-center">
+          <div className="sticky bottom-0 z-[2] flex flex-col items-center bg-[#3B0A1E] pb-1.5 pt-2.5 text-center lg:static lg:bg-transparent lg:p-0">
             {!practiceCompleted ? (
               <>
                 <button
@@ -725,9 +751,9 @@ function CoachContent() {
               </div>
             )}
 
-            {/* Goals checklist */}
+            {/* Goals checklist (desktop) */}
             {activeMeta.goals.length > 0 && (
-              <ul className="mt-8 flex flex-col items-start gap-3 text-left">
+              <ul className="mt-8 hidden flex-col items-start gap-3 text-left lg:flex">
                 {activeMeta.goals.map((goal, idx) => {
                   const done = completedGoals.includes(idx);
                   return (
@@ -763,7 +789,7 @@ function CoachContent() {
           </div>
 
           {/* Right column: Conversation transcript + Better + Hint */}
-          <div className="flex max-h-[74vh] flex-col gap-5 overflow-y-auto pr-1">
+          <div className="order-first flex flex-1 flex-col justify-end gap-5 overflow-y-auto pr-1 lg:order-none lg:max-h-[74vh] lg:justify-start">
             {messages.map((m, i) => {
               const isUser = m.role === "USER";
               return (
@@ -1119,13 +1145,19 @@ function CoachContent() {
         .coach-tooth:focus-visible, .coach-row:focus-visible { outline: 4px solid #A5DAF2; outline-offset: -5px; }
         .coach-row { transition: background-color 0.2s; }
         .coach-row:hover { background: #4C142C !important; }
-        @media (min-width: 761px) {
+        @media (min-width: 768px) {
           .coach-top > * { flex: 1 1 0; }
           .coach-top > .coach-title { text-align: center; }
           .coach-top > p { justify-content: flex-end; }
         }
-        @media (max-width: 760px) {
-          .coach-title { order: -1; width: 100%; padding-top: 22px; }
+        @media (max-width: 767px) {
+          .coach-hero { height: 272px !important; }
+          .coach-hero-pink { height: 108px !important; }
+          .coach-hero-lip { height: 170px !important; }
+          .coach-tooth-li { padding-top: var(--edge-mobile) !important; }
+          .coach-tooth { height: var(--tooth-h-mobile) !important; }
+          .coach-mode-pill { top: 46px !important; }
+          .coach-toggle { min-height: 44px !important; padding: 0 20px !important; }
         }
         @media (prefers-reduced-motion: reduce) {
           .coach-tooth, .coach-row, .cta { transition: none !important; }
@@ -1153,11 +1185,11 @@ function CoachContent() {
       )}
 
       {/* Pink Header */}
-      <header className="relative bg-[#FFB0CE] px-6 text-[#3B0A1E]">
-        <div className="coach-top mx-auto flex min-h-[88px] max-w-[1200px] flex-wrap items-center justify-between gap-x-6 gap-y-1">
+      <header className="relative bg-[#FFB0CE] px-5 text-[#3B0A1E] md:px-6">
+        <div className="coach-top mx-auto flex min-h-[68px] max-w-[1200px] items-center justify-between gap-3 md:min-h-[88px] md:gap-x-6">
           <Link
             href="/dashboard"
-            className="plain inline-flex min-h-[44px] items-center gap-1.5 font-semibold text-[#3B0A1E] no-underline hover:text-[#D4220E]"
+            className="plain hidden min-h-[44px] items-center gap-1.5 font-semibold text-[#3B0A1E] no-underline hover:text-[#D4220E] md:inline-flex"
           >
             <svg
               width="20"
@@ -1176,13 +1208,34 @@ function CoachContent() {
           </Link>
 
           <h1
-            className="coach-title font-display m-0 text-[26px] font-black leading-[1.1]"
+            className="coach-title font-display m-0 text-[24px] font-black leading-[1.1] md:text-[26px]"
             style={{ fontStretch: "110%" }}
           >
             Speaking coach
           </h1>
 
-          <p className="m-0 flex items-center gap-3 font-semibold">
+          <Link
+            href="/onboarding?edit=1"
+            aria-label={`${targetLangName || "Language"}, ${levelLabel}. Change`}
+            className="plain inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#FFEDF3] pl-4 pr-3 font-bold text-[#3B0A1E] no-underline md:hidden"
+          >
+            {targetLangName || "Language"}
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M6 9.5l6 6 6-6" />
+            </svg>
+          </Link>
+
+          <p className="m-0 hidden items-center gap-3 font-semibold md:flex">
             <span>
               {targetLangName
                 ? `${targetLangName}, ${levelLabel}`
@@ -1199,10 +1252,10 @@ function CoachContent() {
       </header>
 
       {/* Hero Mouth + Teeth + Mode Toggle */}
-      <section aria-label="Lessons" className="relative h-[396px]">
+      <section aria-label="Lessons" className="coach-hero relative h-[396px]">
         <div
           aria-hidden="true"
-          className="absolute left-0 right-0 -top-0.5 h-[154px] bg-[#FFB0CE]"
+          className="coach-hero-pink absolute left-0 right-0 -top-0.5 h-[154px] bg-[#FFB0CE]"
         />
         <svg
           viewBox="0 0 1200 420"
@@ -1217,6 +1270,7 @@ function CoachContent() {
           {LEARN_PATH.map((step, i) => {
             const x = (i + 0.5) / N;
             const edge = 237 - 4 * x * (1 - x) * 66;
+            const edgeMobile = 155 - 4 * x * (1 - x) * 43;
             const d = isStepCompleted(step.slug);
             const unlocked = isStepUnlocked(i);
             const locked = !unlocked;
@@ -1230,11 +1284,13 @@ function CoachContent() {
             return (
               <li
                 key={step.slug}
-                className="min-w-0 flex-1"
+                className="coach-tooth-li min-w-0 flex-1"
                 style={{
                   paddingLeft: "clamp(1px, 0.3vw, 4px)",
                   paddingRight: "clamp(1px, 0.3vw, 4px)",
                   paddingTop: `${Math.round(edge - 40)}px`,
+                  ["--edge-mobile" as string]: `${Math.round(edgeMobile - 26)}px`,
+                  ["--tooth-h-mobile" as string]: on ? "136px" : "106px",
                 }}
               >
                 <button
@@ -1301,7 +1357,7 @@ function CoachContent() {
           viewBox="0 0 1200 260"
           preserveAspectRatio="none"
           aria-hidden="true"
-          className="pointer-events-none absolute left-0 top-0 block h-[260px] w-full"
+          className="coach-hero-lip pointer-events-none absolute left-0 top-0 block h-[260px] w-full"
         >
           <path
             d="M0,150C200,120 380,8 520,8C570,8 586,30 600,38C614,30 630,8 680,8C820,8 1000,120 1200,150V237Q600,105 0,237Z"
@@ -1313,7 +1369,7 @@ function CoachContent() {
         <div
           role="group"
           aria-label="Coach mode"
-          className="absolute left-1/2 top-[72px] flex -translate-x-1/2 gap-1 rounded-full bg-[#3B0A1E] p-[5px]"
+          className="coach-mode-pill absolute left-1/2 top-[72px] flex -translate-x-1/2 gap-1 rounded-full bg-[#3B0A1E] p-[5px]"
         >
           <button
             type="button"
@@ -1344,7 +1400,7 @@ function CoachContent() {
         </div>
       </section>
 
-      <main className="mx-auto flex max-w-[1200px] flex-col gap-24 px-6 pb-[72px] pt-5">
+      <main className="mx-auto flex max-w-[1200px] flex-col gap-[60px] px-5 pb-12 pt-3 md:gap-24 md:px-6 md:pb-[72px] md:pt-5">
         {tab === "learn" ? (
           <>
             {/* Selected lesson detail */}
@@ -1381,7 +1437,7 @@ function CoachContent() {
                 {isOpen && (
                   <button
                     type="button"
-                    className="cta cta-light mt-2 inline-flex min-h-[64px] items-center gap-3 rounded-full border-0 bg-[#FFD64A] px-[34px] text-[21px] font-bold text-[#3B0A1E]"
+                    className="cta cta-light mt-2 inline-flex min-h-[64px] w-full items-center justify-center gap-3 rounded-full border-0 bg-[#FFD64A] px-[34px] text-[21px] font-bold text-[#3B0A1E] md:w-auto"
                     disabled={startMutation.isPending}
                     onClick={() => handleStart("LEARN", selectedStep.slug)}
                   >
@@ -1391,11 +1447,11 @@ function CoachContent() {
                 )}
 
                 {isDone && (
-                  <div className="mt-2 flex flex-wrap gap-3.5">
+                  <div className="mt-2 flex w-full flex-wrap gap-3.5 md:w-auto">
                     {nextIdx < N && nextIdx !== sel && (
                       <button
                         type="button"
-                        className="cta cta-light min-h-[60px] rounded-full border-0 bg-[#FFD64A] px-8 text-[20px] font-bold text-[#3B0A1E]"
+                        className="cta cta-light min-h-[60px] w-full rounded-full border-0 bg-[#FFD64A] px-8 text-[20px] font-bold text-[#3B0A1E] md:w-auto"
                         onClick={() => setSel(nextIdx)}
                       >
                         Go to lesson {nextIdx + 1}
@@ -1403,7 +1459,7 @@ function CoachContent() {
                     )}
                     <button
                       type="button"
-                      className="cta inline-flex min-h-[60px] items-center gap-3 rounded-full border-2 border-[#FFD64A] bg-transparent px-8 text-[20px] font-bold text-[#FFD64A]"
+                      className="cta inline-flex min-h-[60px] w-full items-center justify-center gap-3 rounded-full border-2 border-[#FFD64A] bg-transparent px-8 text-[20px] font-bold text-[#FFD64A] md:w-auto"
                       disabled={startMutation.isPending}
                       onClick={() => handleStart("LEARN", selectedStep.slug)}
                     >
@@ -1416,7 +1472,7 @@ function CoachContent() {
                 {isLocked && (
                   <button
                     type="button"
-                    className="cta mt-2 inline-flex min-h-[60px] items-center rounded-full border-2 border-[#FFB0CE] bg-transparent px-8 text-[20px] font-bold text-[#FFB0CE]"
+                    className="cta mt-2 inline-flex min-h-[60px] w-full items-center justify-center rounded-full border-2 border-[#FFB0CE] bg-transparent px-8 text-[20px] font-bold text-[#FFB0CE] md:w-auto"
                     onClick={() => setSel(nextIdx)}
                   >
                     Go to lesson {nextIdx + 1} first
@@ -1662,7 +1718,7 @@ function CoachContent() {
                         onClick={() =>
                           handleStart("PRACTICE", selectedScenario.slug)
                         }
-                        className="cta cta-light mt-2 inline-flex min-h-[56px] items-center gap-2.5 rounded-full border-0 bg-[#FFD64A] px-7 text-base font-bold text-[#3B0A1E] disabled:opacity-50"
+                        className="cta cta-light mt-2 inline-flex min-h-[60px] w-full items-center justify-center gap-2.5 rounded-full border-0 bg-[#FFD64A] px-7 text-base font-bold text-[#3B0A1E] disabled:opacity-50 md:min-h-[56px] md:w-auto"
                       >
                         <MicIcon />
                         {startMutation.isPending ? "Starting..." : "Start talking"}
@@ -1689,7 +1745,7 @@ function CoachContent() {
                     Choose a situation
                   </h2>
 
-                  <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid grid-cols-2 gap-x-5 gap-y-[26px] lg:grid-cols-3 lg:gap-x-6 lg:gap-y-8">
                     {featuredScenarios.map((s, idx) => {
                       const isSelected = idx === selectedScenarioIdx;
                       return (
@@ -1738,7 +1794,7 @@ function CoachContent() {
                       onClick={() =>
                         handleStart("PRACTICE", freeTalkScenario.slug)
                       }
-                      className="cta rounded-full border border-[#FFB0CE]/50 bg-transparent px-6 py-2.5 text-sm font-bold text-white transition hover:bg-white/10 disabled:opacity-50"
+                      className="cta w-full rounded-full border border-[#FFB0CE]/50 bg-transparent px-6 py-2.5 text-sm font-bold text-white transition hover:bg-white/10 disabled:opacity-50 md:w-auto"
                     >
                       Say anything
                     </button>
@@ -1755,7 +1811,7 @@ function CoachContent() {
         viewBox="0 0 1200 220"
         preserveAspectRatio="none"
         aria-hidden="true"
-        className="block h-[200px] w-full"
+        className="block h-[130px] w-full md:h-[200px]"
       >
         <rect width="1200" height="220" fill="#FFB0CE" />
         <path d="M0,0H1200V20Q600,180 0,20Z" fill="#3B0A1E" />
@@ -1764,6 +1820,8 @@ function CoachContent() {
           fill="#D4220E"
         />
       </svg>
+      <div className="h-[74px] bg-[#FFB0CE] md:hidden" />
+      <MobileNav active="coach" />
     </div>
   );
 }

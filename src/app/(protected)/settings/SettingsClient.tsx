@@ -6,6 +6,7 @@ import { useClerk } from "@clerk/nextjs";
 import { useEffect, useState } from "react";
 import { api } from "~/trpc/react";
 import { LANGUAGES, getLanguageName } from "~/lib/languages";
+import { MobileNav } from "~/components/ui/MobileNav";
 
 const LEVELS = [
   { value: "BEGINNER" as const, label: "Beginner" },
@@ -212,12 +213,12 @@ export default function SettingsPage() {
   return (
     <div className="yappr-focus-light min-h-screen bg-[#FFEDF3] text-[#3B0A1E]">
       {/* Top bar */}
-      <header className="mx-auto flex w-full max-w-[960px] items-center justify-between px-6 py-6">
+      <header className="mx-auto flex min-h-[68px] w-full max-w-[960px] items-center justify-between px-5 md:px-6 md:py-6">
         <Link
           href="/dashboard"
           className="plain inline-flex items-center gap-1.5 text-sm font-semibold text-[#3B0A1E] no-underline"
         >
-          &lt; Dashboard
+          &lt; Home
         </Link>
         <Link
           href="/dashboard"
@@ -227,7 +228,7 @@ export default function SettingsPage() {
         </Link>
       </header>
 
-      <main className="mx-auto flex w-full max-w-[960px] flex-col gap-10 px-6 pb-20 pt-2">
+      <main className="mx-auto flex w-full max-w-[960px] flex-col gap-10 px-5 pb-[116px] pt-3 md:px-6 md:pb-20 md:pt-2">
         {/* Heading */}
         <div className="flex flex-wrap items-baseline justify-between gap-4">
           <h1
@@ -752,6 +753,7 @@ export default function SettingsPage() {
           </div>
         </section>
       </main>
+      <MobileNav active="none" />
     </div>
   );
 }

@@ -366,24 +366,23 @@ function ConversationsSection({
 
       {/* Situations + Demo Chat */}
       <div className="relative -mt-[2px] bg-[#3B0A1E] px-6 pt-6 pb-4">
-        <div className="mx-auto flex max-w-[1200px] flex-wrap items-start gap-x-[72px] gap-y-14">
-          <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-7">
+        <div className="mx-auto flex max-w-[1200px] flex-wrap items-start gap-6 md:gap-x-[72px] md:gap-y-14">
+          <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-[14px] md:gap-7">
             <h2 className="m-0 max-w-[20em] text-[22px] leading-[1.4] font-semibold">
               Choose a situation. Yappr plays the other person and talks
               first.
             </h2>
-            <div className="flex flex-col items-start gap-1">
+            <div className="hscroll -mx-6 flex gap-6 self-stretch overflow-x-auto px-6 md:mx-0 md:flex-col md:items-start md:gap-1 md:overflow-visible md:px-0">
               {SCENES.map((s, i) => {
                 const on = i === sceneIdx;
                 return (
                   <button
                     key={s.name}
                     type="button"
-                    className="pick font-display min-h-[56px] border-0 bg-transparent p-0 text-left leading-none font-black whitespace-nowrap"
+                    className="pick font-display min-h-[56px] flex-none border-0 bg-transparent p-0 text-left text-[28px] leading-none font-black whitespace-nowrap md:text-[clamp(30px,3.2vw,44px)]"
                     aria-pressed={on}
                     onClick={() => onTalk(i, 900)}
                     style={{
-                      fontSize: "clamp(30px, 3.2vw, 44px)",
                       fontStretch: on ? "125%" : "72%",
                       color: on ? "#FFD64A" : "#FFB0CE",
                     }}

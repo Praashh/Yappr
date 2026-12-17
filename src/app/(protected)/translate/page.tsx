@@ -21,6 +21,7 @@ import {
   sayDuration,
   useLanguageFonts,
 } from "~/lib/language-ui";
+import { MobileNav } from "~/components/ui/MobileNav";
 
 interface Caption {
   id: string;
@@ -473,6 +474,7 @@ export default function TranslatePage() {
 
   const userQuery = api.user.me.useQuery();
   const user = userQuery.data;
+  const initial = (user?.firstName || "Y").charAt(0).toUpperCase();
   const utils = api.useUtils();
 
   useLanguageFonts(["hi", "ar", "ja"]);
@@ -637,9 +639,15 @@ export default function TranslatePage() {
           }
           .tr-go > button { flex: 1; max-width: 460px; }
         }
+        @media (max-width: 767px) {
+          .tr-go {
+            bottom: 72px;
+            margin: 0 -20px;
+          }
+          .tr-lang[aria-pressed="true"] { order: -1; }
+        }
         @media (max-width: 560px) {
           .tr-side-gap { display: none; }
-          .tr-bar-top > h1 { text-align: right !important; }
         }
         @media (max-height: 900px) and (max-width: 860px) {
           .tr-prev { display: none; }
@@ -666,7 +674,7 @@ export default function TranslatePage() {
           />
         </LiveKitRoom>
       ) : (
-        <div className="yappr-focus-light min-h-screen bg-[#FFEDF3] px-6 pb-14">
+        <div className="yappr-focus-light min-h-screen bg-[#FFEDF3] px-5 pb-[88px] md:px-6 md:pb-14">
           {paywallReason && (
             <Paywall
               reason={paywallReason}
@@ -674,10 +682,10 @@ export default function TranslatePage() {
             />
           )}
 
-          <header className="tr-bar-top mx-auto flex min-h-[88px] max-w-[1200px] items-center justify-between gap-4">
+          <header className="tr-bar-top mx-auto flex min-h-[72px] max-w-[1200px] items-center justify-between gap-4 md:min-h-[88px]">
             <Link
               href="/dashboard"
-              className="plain inline-flex min-h-[44px] items-center gap-1.5 font-semibold text-[#3B0A1E] no-underline hover:text-[#D4220E]"
+              className="plain hidden min-h-[44px] items-center gap-1.5 font-semibold text-[#3B0A1E] no-underline hover:text-[#D4220E] md:inline-flex"
             >
               <svg
                 width="20"
@@ -696,23 +704,30 @@ export default function TranslatePage() {
             </Link>
 
             <h1
-              className="font-display m-0 text-center font-black leading-[1.1]"
+              className="font-display m-0 text-left font-black leading-[1.1] md:text-center"
               style={{
-                fontStretch: "110%",
-                fontSize: "clamp(20px, 2.4vw, 26px)",
+                fontStretch: "108%",
+                fontSize: "clamp(24px, 2.4vw, 26px)",
               }}
             >
               Live translator
             </h1>
 
-            <span className="tr-side-gap" />
+            <Link
+              href="/settings"
+              aria-label="Settings and account"
+              className="grid h-12 w-12 flex-none place-items-center rounded-full bg-[#3B0A1E] font-bold text-white no-underline md:hidden"
+            >
+              {initial}
+            </Link>
+            <span className="tr-side-gap hidden md:block" />
           </header>
 
-          <main className="mx-auto flex max-w-[1200px] flex-col gap-6">
+          <main className="mx-auto flex max-w-[1200px] flex-col gap-4 md:gap-6">
             {/* Time banner */}
             <section
               aria-label="Translating time"
-              className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-[28px] py-3.5 pl-6 pr-4"
+              className="flex items-center justify-between gap-3 rounded-[26px] py-3 pl-[18px] pr-3 md:flex-wrap md:gap-x-6 md:gap-y-3 md:rounded-[28px] md:py-3.5 md:pl-6 md:pr-4"
               style={{
                 background: low ? "#D4220E" : "#FFCFE0",
                 color: low ? "#fff" : "#3B0A1E",
@@ -720,9 +735,9 @@ export default function TranslatePage() {
             >
               <p
                 role="status"
-                className="m-0 min-w-0 flex-[1_1_240px] leading-[1.45]"
+                className="m-0 min-w-0 flex-[1_1_240px] text-[17px] leading-[1.35] md:text-[18px] md:leading-[1.45]"
               >
-                <strong className="text-[20px]">
+                <strong className="md:text-[20px]">
                   {!user
                     ? "Checking translating time..."
                     : over
@@ -736,7 +751,7 @@ export default function TranslatePage() {
 
               <button
                 type="button"
-                className="cta min-h-[48px] rounded-full px-[26px] font-bold text-[#3B0A1E]"
+                className="cta min-h-[48px] flex-none rounded-full px-5 text-[17px] font-bold text-[#3B0A1E] md:px-[26px] md:text-[18px]"
                 onClick={() =>
                   setPaywallReason(
                     over
@@ -756,11 +771,11 @@ export default function TranslatePage() {
             </section>
 
             {/* Dual language cards + swap button */}
-            <div className="relative flex flex-wrap gap-5">
+            <div className="relative flex flex-wrap gap-3.5 md:gap-5">
               {/* I speak */}
               <section
                 aria-label="I speak"
-                className="flex min-w-0 flex-[1_1_400px] flex-col gap-[22px] rounded-[44px_44px_44px_6px] bg-[#FFD64A] pb-[34px] pt-[30px]"
+                className="flex min-w-0 flex-[1_1_400px] flex-col gap-2 overflow-hidden rounded-[44px_44px_44px_6px] bg-[#FFD64A] pb-[22px] pt-[18px] md:gap-[22px] md:pb-[34px] md:pt-[30px]"
                 style={{
                   paddingLeft: "clamp(22px, 3vw, 40px)",
                   paddingRight: "clamp(22px, 3vw, 40px)",
@@ -785,7 +800,7 @@ export default function TranslatePage() {
                 <div
                   role="group"
                   aria-label="I speak"
-                  className="grid gap-2"
+                  className="hscroll -mx-[22px] flex gap-2 overflow-x-auto px-[22px] md:mx-0 md:grid md:overflow-visible md:px-0"
                   style={{
                     gridTemplateColumns:
                       "repeat(auto-fill, minmax(min(112px, 100%), 1fr))",
@@ -797,7 +812,7 @@ export default function TranslatePage() {
                       <button
                         key={l.id}
                         type="button"
-                        className="tr-lang flex min-h-[60px] flex-col justify-center rounded-[18px] px-3 py-1.5 text-left"
+                        className="tr-lang flex min-h-[58px] min-w-[104px] flex-none flex-col justify-center rounded-[18px] px-3.5 py-1.5 text-left md:min-h-[60px] md:min-w-0 md:px-3"
                         aria-pressed={on}
                         aria-label={l.en}
                         onClick={() => pickLanguage("me", l.id)}
@@ -827,7 +842,7 @@ export default function TranslatePage() {
               {/* They speak */}
               <section
                 aria-label="They speak"
-                className="flex min-w-0 flex-[1_1_400px] flex-col gap-[22px] rounded-[44px_44px_6px_44px] bg-[#A5DAF2] pb-[34px] pt-[30px]"
+                className="flex min-w-0 flex-[1_1_400px] flex-col gap-2 overflow-hidden rounded-[44px_44px_6px_44px] bg-[#A5DAF2] pb-[22px] pt-[18px] md:gap-[22px] md:pb-[34px] md:pt-[30px]"
                 style={{
                   paddingLeft: "clamp(22px, 3vw, 40px)",
                   paddingRight: "clamp(22px, 3vw, 40px)",
@@ -852,7 +867,7 @@ export default function TranslatePage() {
                 <div
                   role="group"
                   aria-label="They speak"
-                  className="grid gap-2"
+                  className="hscroll -mx-[22px] flex gap-2 overflow-x-auto px-[22px] md:mx-0 md:grid md:overflow-visible md:px-0"
                   style={{
                     gridTemplateColumns:
                       "repeat(auto-fill, minmax(min(112px, 100%), 1fr))",
@@ -864,7 +879,7 @@ export default function TranslatePage() {
                       <button
                         key={l.id}
                         type="button"
-                        className="tr-lang flex min-h-[60px] flex-col justify-center rounded-[18px] px-3 py-1.5 text-left"
+                        className="tr-lang flex min-h-[58px] min-w-[104px] flex-none flex-col justify-center rounded-[18px] px-3.5 py-1.5 text-left md:min-h-[60px] md:min-w-0 md:px-3"
                         aria-pressed={on}
                         aria-label={l.en}
                         onClick={() => pickLanguage("them", l.id)}
@@ -894,7 +909,7 @@ export default function TranslatePage() {
               {/* Center swap button */}
               <button
                 type="button"
-                className="tr-swap absolute grid h-[68px] w-[68px] place-items-center rounded-full border-[5px] border-[#FFEDF3] bg-[#3B0A1E] text-white"
+                className="tr-swap absolute grid h-[62px] w-[62px] place-items-center rounded-full border-[5px] border-[#FFEDF3] bg-[#3B0A1E] text-white md:h-[68px] md:w-[68px]"
                 aria-label="Swap languages"
                 onClick={handleSwap}
               >
@@ -950,6 +965,7 @@ export default function TranslatePage() {
               </button>
             </div>
           </main>
+          <MobileNav active="translate" />
         </div>
       )}
     </div>

@@ -11,6 +11,7 @@ import { TRANSLATOR_RATE } from "~/lib/plans";
 import { getLanguageName } from "~/lib/languages";
 import { LEARN_PATH, getStepBySlug } from "~/lib/learn-path";
 import { sayDuration, useLanguageFonts } from "~/lib/language-ui";
+import { MobileNav } from "~/components/ui/MobileNav";
 
 function buildDashboardLips(open: number) {
   const i = 5 + open * 60;
@@ -174,7 +175,7 @@ function DashboardContent() {
 
   return (
     <div
-      className="yappr-focus-light min-h-screen bg-[#FFEDF3] px-6 pb-20 text-[#3B0A1E]"
+      className="yappr-focus-light min-h-screen bg-[#FFEDF3] px-5 pb-[120px] text-[#3B0A1E] md:px-6 md:pb-20"
       style={{ fontSize: 18 }}
     >
       <style>{`
@@ -205,18 +206,26 @@ function DashboardContent() {
         </div>
       )}
 
-      <header className="mx-auto flex min-h-[88px] max-w-[1200px] items-center justify-between gap-6">
+      <header className="mx-auto flex min-h-[72px] max-w-[1200px] items-center justify-between gap-4 md:min-h-[88px] md:gap-6">
         <Link
-          href="/"
+          href="/dashboard"
           aria-label="Yappr dashboard"
-          className="plain font-display text-[28px] font-black leading-[44px] text-[#3B0A1E] no-underline"
+          className="plain font-display text-[26px] font-black leading-[44px] text-[#3B0A1E] no-underline md:text-[28px]"
           style={{ fontStretch: "120%" }}
         >
           Yappr
         </Link>
 
+        <Link
+          href="/settings"
+          aria-label="Settings and account"
+          className="grid h-12 w-12 place-items-center rounded-full bg-[#3B0A1E] font-bold text-white no-underline md:hidden"
+        >
+          {initial}
+        </Link>
+
         <div
-          className="relative z-10"
+          className="relative z-10 hidden md:block"
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
               setMenu(false);
@@ -312,9 +321,8 @@ function DashboardContent() {
         {/* Talking time strip */}
         <section
           aria-label="Talking time"
-          className="flex flex-wrap items-center rounded-[28px] py-4 pl-5 pr-[18px]"
+          className="grid grid-cols-[52px_1fr_auto] items-center gap-x-3 gap-y-2.5 rounded-[28px] py-3.5 pl-[18px] pr-3.5 md:flex md:flex-wrap md:items-center md:gap-y-3.5 md:py-4 md:pl-5 md:pr-[18px]"
           style={{
-            gap: "14px clamp(14px, 2vw, 24px)",
             background: timeBg,
             color: timeFg,
           }}
@@ -322,27 +330,28 @@ function DashboardContent() {
           <svg
             viewBox="0 0 400 260"
             aria-hidden="true"
-            className="block h-auto flex-none overflow-visible"
-            style={{ width: "clamp(60px, 7vw, 84px)" }}
+            className="block h-auto w-[52px] flex-none overflow-visible md:w-[clamp(60px,7vw,84px)]"
           >
             <path className="db-lip" d={lips.outer} fill={lipFill} />
             <path className="db-lip" d={lips.inner} fill="#3B0A1E" />
           </svg>
 
-          <div className="flex min-w-0 flex-[1_1_200px] flex-col gap-[3px]">
-            <p role="status" className="m-0 text-[22px] font-bold leading-[1.25]">
+          <div className="contents md:flex md:min-w-0 md:flex-[1_1_200px] md:flex-col md:gap-[3px]">
+            <p role="status" className="m-0 text-[20px] font-bold leading-[1.2] md:text-[22px] md:leading-[1.25]">
               {!user
                 ? "Checking your talking time..."
                 : out
                   ? "You’re out of talking time"
                   : `${sayDuration(seconds)} left to talk`}
             </p>
-            <p className="m-0 leading-[1.45]">{timeNote}</p>
+            <p className="col-span-3 row-start-2 m-0 text-[17px] leading-[1.4] md:text-[18px] md:leading-[1.45]">
+              {timeNote}
+            </p>
           </div>
 
           <button
             type="button"
-            className="cta min-h-[52px] rounded-full px-7 text-[18px] font-bold"
+            className="cta min-h-[48px] flex-none rounded-full px-5 text-[17px] font-bold md:min-h-[52px] md:px-7 md:text-[18px]"
             onClick={() => setPaywallReason(getPaywallReason())}
             style={{
               border: `2px solid ${topLine}`,
@@ -432,10 +441,10 @@ function DashboardContent() {
                   ? "Go step by step with short lessons, or jump into an everyday conversation."
                   : nextLesson.goal}
               </p>
-              <div className="mt-auto flex flex-wrap gap-3 pt-3.5">
+              <div className="mt-auto flex w-full flex-col gap-2.5 pt-2.5 md:w-auto md:flex-row md:flex-wrap md:gap-3 md:pt-3.5">
                 <Link
                   href={fresh ? "/onboarding" : "/coach"}
-                  className="cta cta-light inline-flex min-h-[60px] items-center gap-3 rounded-full bg-[#FFD64A] px-[30px] text-[20px] font-bold text-[#3B0A1E] no-underline"
+                  className="cta cta-light inline-flex min-h-[60px] w-full items-center justify-center gap-3 rounded-full bg-[#FFD64A] px-[30px] text-[20px] font-bold text-[#3B0A1E] no-underline md:w-auto"
                 >
                   {!fresh && !out && (
                     <svg
@@ -463,7 +472,7 @@ function DashboardContent() {
                 {!fresh && !out && (
                   <Link
                     href="/coach?tab=practice"
-                    className="cta inline-flex min-h-[60px] items-center rounded-full border-2 border-[#FFB0CE] px-7 text-[18px] font-bold text-white no-underline hover:text-[#FFD64A]"
+                    className="cta inline-flex min-h-[60px] w-full items-center justify-center rounded-full border-2 border-[#FFB0CE] px-7 text-[18px] font-bold text-white no-underline hover:text-[#FFD64A] md:w-auto"
                   >
                     Practise a conversation
                   </Link>
@@ -516,11 +525,11 @@ function DashboardContent() {
                 : `Uses your time ${TRANSLATOR_RATE} times as fast, so you have ${sayDuration(seconds / TRANSLATOR_RATE)}.`}
             </p>
 
-            <div className="mt-auto pt-3.5">
+            <div className="mt-auto w-full pt-2.5 md:w-auto md:pt-3.5">
               {!out ? (
                 <Link
                   href="/translate"
-                  className="cta inline-flex min-h-[60px] items-center rounded-full bg-[#3B0A1E] px-[30px] text-[18px] font-bold text-white no-underline hover:text-[#FFD64A]"
+                  className="cta inline-flex min-h-[60px] w-full items-center justify-center rounded-full bg-[#3B0A1E] px-[30px] text-[18px] font-bold text-white no-underline hover:text-[#FFD64A] md:w-auto"
                 >
                   Start translating
                 </Link>
@@ -528,7 +537,7 @@ function DashboardContent() {
                 <button
                   type="button"
                   onClick={() => setPaywallReason(getPaywallReason())}
-                  className="cta min-h-[60px] rounded-full border-0 bg-[#3B0A1E] px-[30px] text-[18px] font-bold text-white"
+                  className="cta min-h-[60px] w-full rounded-full border-0 bg-[#3B0A1E] px-[30px] text-[18px] font-bold text-white md:w-auto"
                 >
                   Top up
                 </button>
@@ -595,7 +604,9 @@ function DashboardContent() {
                         className="inline-flex flex-none items-center gap-1.5 font-bold"
                         style={{ color: hasTalking ? "#3B0A1E" : "#C01C0A" }}
                       >
-                        {hasTalking ? "See review" : "Try again"}
+                        <span className="sr-only md:not-sr-only">
+                          {hasTalking ? "See review" : "Try again"}
+                        </span>
                         <svg
                           width="20"
                           height="20"
@@ -623,6 +634,7 @@ function DashboardContent() {
           )}
         </section>
       </main>
+      <MobileNav active="home" />
     </div>
   );
 }

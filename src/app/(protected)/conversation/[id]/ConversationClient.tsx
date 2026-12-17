@@ -409,7 +409,7 @@ function ConversationContent() {
                   {feedback.summary}
                 </p>
 
-                <div className="mt-7 flex flex-wrap items-center gap-3">
+                <div className="mt-7 flex w-full flex-wrap items-center gap-3 md:w-auto">
                   {improvements.length > 0 && (
                     <button
                       type="button"
@@ -418,7 +418,7 @@ function ConversationContent() {
                           behavior: "smooth",
                         })
                       }
-                      className="cta inline-flex items-center gap-2 rounded-full bg-[#3B0A1E] px-6 py-3 text-sm font-bold text-white"
+                      className="cta inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full bg-[#3B0A1E] px-6 py-3 text-sm font-bold text-white md:min-h-0 md:w-auto"
                     >
                       <MicIcon />
                       Practise the changes
@@ -431,7 +431,7 @@ function ConversationContent() {
                         `/coach?tab=${isLearnMode ? "learn" : "practice"}`,
                       )
                     }
-                    className="cta rounded-full border border-[#3B0A1E]/40 bg-transparent px-6 py-3 text-sm font-bold text-[#3B0A1E] hover:bg-[#3B0A1E]/5"
+                    className="cta min-h-[56px] w-full rounded-full border border-[#3B0A1E]/40 bg-transparent px-6 py-3 text-sm font-bold text-[#3B0A1E] hover:bg-[#3B0A1E]/5 md:min-h-0 md:w-auto"
                   >
                     Do it again
                   </button>
@@ -486,7 +486,7 @@ function ConversationContent() {
                     <button
                       type="button"
                       onClick={() => router.push("/coach")}
-                      className="cta rounded-full bg-[#3B0A1E] px-6 py-2.5 text-sm font-bold text-white"
+                      className="cta w-full rounded-full bg-[#3B0A1E] px-6 py-2.5 text-sm font-bold text-white md:w-auto"
                     >
                       {nextStep ? "Continue learning" : "Go to Practice"}
                     </button>
@@ -499,7 +499,7 @@ function ConversationContent() {
                     <button
                       type="button"
                       onClick={() => router.push("/coach")}
-                      className="cta rounded-full bg-[#D4220E] px-6 py-2.5 text-sm font-bold text-white"
+                      className="cta w-full rounded-full bg-[#D4220E] px-6 py-2.5 text-sm font-bold text-white md:w-auto"
                     >
                       Try lesson again
                     </button>

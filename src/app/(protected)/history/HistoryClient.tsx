@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { useUser } from "@clerk/nextjs";
 import { api } from "~/trpc/react";
+import { MobileNav } from "~/components/ui/MobileNav";
 import { getStepBySlug } from "~/lib/learn-path";
 import { getScenarioBySlug } from "~/lib/scenarios";
 import { getLanguageName } from "~/lib/languages";
@@ -140,6 +142,8 @@ function getDateGroupLabel(date: Date): string {
 
 export default function HistoryPage() {
   const router = useRouter();
+  const { user: clerkUser } = useUser();
+  const initial = (clerkUser?.firstName || clerkUser?.username || "Y").charAt(0).toUpperCase();
   const [filter, setFilter] = useState<FilterKind>("all");
 
   const conversationsQuery = api.conversation.list.useQuery();
@@ -254,22 +258,30 @@ export default function HistoryPage() {
   return (
     <div className="yappr-focus-light min-h-screen bg-[#FFEDF3] text-[#3B0A1E]">
       {/* Top bar */}
-      <header className="mx-auto flex w-full max-w-[1040px] items-center justify-between px-6 py-6">
+      <header className="mx-auto flex min-h-[72px] w-full max-w-[1040px] items-center justify-between px-5 md:px-6 md:py-6">
         <Link
           href="/dashboard"
-          className="plain inline-flex items-center gap-1.5 text-sm font-semibold text-[#3B0A1E] no-underline"
+          className="plain hidden items-center gap-1.5 text-sm font-semibold text-[#3B0A1E] no-underline md:inline-flex"
         >
           &lt; Dashboard
         </Link>
         <Link
           href="/dashboard"
-          className="font-display text-xl font-black tracking-tight text-[#3B0A1E] no-underline"
+          className="font-display text-[26px] font-black leading-[44px] tracking-tight text-[#3B0A1E] no-underline md:text-xl"
+          style={{ fontStretch: "120%" }}
         >
           Yappr
         </Link>
+        <Link
+          href="/settings"
+          aria-label="Settings and account"
+          className="grid h-12 w-12 place-items-center rounded-full bg-[#3B0A1E] font-bold text-white no-underline md:hidden"
+        >
+          {initial}
+        </Link>
       </header>
 
-      <main className="mx-auto flex w-full max-w-[1040px] flex-col gap-8 px-6 pb-20 pt-2">
+      <main className="mx-auto flex w-full max-w-[1040px] flex-col gap-8 px-5 pb-[110px] pt-3 md:px-6 md:pb-20 md:pt-2">
         {/* Hero headline */}
         <h1
           className="font-display m-0 font-black leading-[0.98] tracking-[-0.02em] text-[#3B0A1E]"
@@ -308,7 +320,7 @@ export default function HistoryPage() {
         <div
           role="group"
           aria-label="Filter history"
-          className="flex flex-wrap items-center gap-2.5"
+          className="hscroll -mx-5 flex items-center gap-2 overflow-x-auto px-5 md:mx-0 md:flex-wrap md:gap-2.5 md:overflow-visible md:px-0"
         >
           {(
             [
@@ -325,7 +337,7 @@ export default function HistoryPage() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setFilter(pill.id)}
-                className={`rounded-full border-0 px-5 py-2 text-sm font-bold transition ${
+                className={`min-h-[48px] flex-none rounded-full border-0 px-5 text-sm font-bold transition md:min-h-0 md:py-2 ${
                   active
                     ? "bg-[#3B0A1E] text-white"
                     : "bg-[#F9D5E3] text-[#3B0A1E] hover:bg-[#F4C2D6]"
@@ -399,7 +411,10 @@ export default function HistoryPage() {
                             : "text-[#3B0A1E]"
                         }`}
                       >
-                        {item.actionLabel} &gt;
+                        <span className="sr-only md:not-sr-only">
+                          {item.actionLabel}{" "}
+                        </span>
+                        &gt;
                       </span>
                     </Link>
 
@@ -427,6 +442,7 @@ export default function HistoryPage() {
           ))}
         </div>
       </main>
+      <MobileNav active="history" />
     </div>
   );
 }
