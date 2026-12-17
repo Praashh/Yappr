@@ -71,13 +71,6 @@ function DashboardContent() {
     return () => timers.forEach(clearTimeout);
   }, [searchParams, utils]);
 
-  // Dev-only: reset seconds
-  const resetMutation = api.user.devResetSeconds.useMutation({
-    onSuccess() {
-      utils.user.me.invalidate();
-    },
-  });
-
   function getPaywallReason(): PaywallReason {
     if (!user) return "trial_ended";
     if (!user.planActive && user.planExpiresAt) return "plan_expired";
@@ -203,16 +196,6 @@ function DashboardContent() {
                   className="cta rounded-full bg-white/10 px-6 py-2.5 font-semibold text-stone-200 transition hover:bg-white/20"
                 >
                   Buy minutes
-                </button>
-              )}
-
-              {process.env.NODE_ENV !== "production" && (
-                <button
-                  onClick={() => resetMutation.mutate()}
-                  disabled={resetMutation.isPending}
-                  className="rounded-full border border-dashed border-stone-700 px-4 py-1 text-xs text-stone-600 transition hover:border-stone-500 hover:text-stone-400 disabled:opacity-50"
-                >
-                  {resetMutation.isPending ? "Resetting..." : "DEV: Set to 10s"}
                 </button>
               )}
             </div>

@@ -64,7 +64,11 @@ function ConversationContent() {
       enabled: !!params.id,
       refetchInterval: (query) => {
         const data = query.state.data;
-        if (data && data.status === "ENDED" && !data.feedback) return 2000;
+        const userMsgCount =
+          data?.messages.filter((m) => m.role === "USER").length ?? 0;
+        if (data && data.status === "ENDED" && !data.feedback && userMsgCount >= 2) {
+          return 2000;
+        }
         return false;
       },
     },
@@ -118,7 +122,11 @@ function ConversationContent() {
     );
   }
 
-  const isGenerating = conversation.status === "ENDED" && !feedback;
+  const userMessageCount = messages.filter((m) => m.role === "USER").length;
+  const isGenerating =
+    conversation.status === "ENDED" && !feedback && userMessageCount >= 2;
+  const skippedFeedback =
+    conversation.status === "ENDED" && !feedback && userMessageCount < 2;
 
   // LEARN mode: check step completion
   const isLearnMode = conversation.mode === "LEARN";
@@ -131,53 +139,91 @@ function ConversationContent() {
   const stepPassed = feedback ? feedback.overallScore >= passScore : false;
 
   return (
-    <div className="min-h-screen bg-ink text-stone-100">
+    <div className="yappr-focus-dark min-h-screen bg-ink text-white">
       {paywallReason && (
         <Paywall reason={paywallReason} onClose={() => setPaywallReason(null)} />
       )}
 
-      <header className="flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-8">
+      <header className="flex items-center justify-between border-b border-pink/15 px-4 py-4 sm:px-8">
         <button
           onClick={() => router.push("/dashboard")}
-          className="text-sm text-stone-400 transition hover:text-stone-200"
+          className="cta rounded-full bg-white/10 px-4 py-1.5 text-sm font-semibold text-pink transition hover:bg-white/20 hover:text-white"
         >
           &larr; Dashboard
         </button>
-        <span className="font-display text-lg font-bold text-pink">Yappr</span>
-        <div className="w-16" />
+        <span className="font-display text-xl font-black tracking-tight text-butter">
+          Yappr
+        </span>
+        <div className="w-24" />
       </header>
 
       <main className="mx-auto max-w-2xl px-4 py-8 sm:px-8">
-        <h2 className="mb-1 font-display text-2xl font-bold capitalize text-pink">
+        <h2
+          className="say mb-1 font-display text-3xl font-black capitalize text-white"
+          style={{ fontStretch: "110%" }}
+        >
           {conversation.scenario.replace(/-/g, " ")}
         </h2>
-        <p className="mb-8 text-sm text-stone-500">
-          <span className="rounded bg-white/10 px-1.5 py-0.5 text-xs">
+        <p className="mb-8 flex items-center gap-2 text-sm font-medium text-pink">
+          <span className="rounded-full bg-pink/15 px-2.5 py-0.5 text-xs font-bold text-pink">
             {conversation.mode === "LEARN" ? "Learn" : "Practice"}
           </span>
-          {" "}&middot;{" "}
-          {conversation.durationSeconds > 0
-            ? `${Math.floor(conversation.durationSeconds / 60)}m ${conversation.durationSeconds % 60}s`
-            : ""}{" "}
-          &middot; {conversation.language.toUpperCase()}
+          {conversation.durationSeconds > 0 && (
+            <span>
+              &middot; {Math.floor(conversation.durationSeconds / 60)}m{" "}
+              {conversation.durationSeconds % 60}s
+            </span>
+          )}
+          <span>&middot; {conversation.language.toUpperCase()}</span>
         </p>
 
         {/* Loading feedback */}
         {isGenerating && (
-          <div className="mb-8 rounded-2xl bg-white/5 p-8 text-center">
+          <div className="pop mb-8 rounded-3xl bg-white/10 p-8 text-center">
             <div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-2 border-butter border-t-transparent" />
-            <p className="text-stone-400">Generating your feedback...</p>
-            <p className="text-xs text-stone-600">This usually takes a few seconds</p>
+            <p className="font-display text-lg font-bold text-butter">
+              Generating your feedback...
+            </p>
+            <p className="mt-1 text-xs text-pink/80">
+              This usually takes a few seconds
+            </p>
+          </div>
+        )}
+
+        {/* Skipped feedback (< 2 user replies) */}
+        {skippedFeedback && (
+          <div className="pop mb-8 rounded-3xl bg-white/10 p-7 text-center">
+            <p className="font-display text-xl font-black text-butter">
+              Session ended early
+            </p>
+            <p className="mt-2 text-sm text-blush/90">
+              Say at least 2 replies in a session so Yappr can score your fluency,
+              grammar, and clarity.
+            </p>
+            <button
+              onClick={() => router.push("/coach")}
+              className="cta mt-5 rounded-full bg-butter px-6 py-2.5 font-display text-sm font-bold text-ink"
+            >
+              Try again &rarr;
+            </button>
           </div>
         )}
 
         {/* Score card */}
         {feedback && (
           <>
-            <div ref={scoreCardRef} className="mb-6 rounded-2xl bg-white/5 p-6 backdrop-blur">
+            <div
+              ref={scoreCardRef}
+              className="pop mb-6 rounded-3xl bg-white/10 p-7 backdrop-blur"
+            >
               <div className="mb-6 text-center">
-                <p className="text-sm font-medium text-stone-400">Overall Score</p>
-                <p className="font-display text-6xl font-bold text-butter">
+                <p className="text-xs font-bold uppercase tracking-widest text-pink">
+                  Overall Score
+                </p>
+                <p
+                  className="score font-display text-7xl font-black text-butter"
+                  style={{ fontStretch: "120%" }}
+                >
                   {feedback.overallScore}
                 </p>
               </div>
@@ -297,28 +343,36 @@ function ConversationContent() {
             <h3 className="mb-3 font-display text-lg font-bold text-pink">
               Full transcript
             </h3>
-            <div className="space-y-3 rounded-xl bg-white/5 p-5">
-              {messages.map((m) => (
-                <div key={m.id} className={m.role === "USER" ? "text-right" : "text-left"}>
-                  <span className="mb-0.5 block text-xs font-medium text-stone-500">
-                    {m.role === "USER" ? "You" : "Tutor"}
-                  </span>
-                  <span
-                    className={`inline-block max-w-[85%] rounded-2xl px-4 py-2 text-sm ${
-                      m.role === "USER"
-                        ? "bg-lip/20 text-stone-200"
-                        : "bg-white/10 text-stone-300"
+            <div className="flex flex-col gap-4 rounded-3xl bg-white/10 p-5">
+              {messages.map((m) => {
+                const isUser = m.role === "USER";
+                return (
+                  <div
+                    key={m.id}
+                    className={`flex max-w-[88%] flex-col gap-1 ${
+                      isUser ? "items-end self-end" : "items-start self-start"
                     }`}
                   >
-                    {m.content}
-                  </span>
-                  {m.role === "AGENT" && m.translation && (
-                    <p className="mt-0.5 text-xs text-stone-500 italic">
-                      {m.translation}
-                    </p>
-                  )}
-                </div>
-              ))}
+                    <span className="text-xs font-semibold text-pink">
+                      {isUser ? "You" : "Yappr"}
+                    </span>
+                    <span
+                      className={
+                        isUser
+                          ? "rounded-[24px_24px_4px_24px] bg-butter px-5 py-3 text-sm font-medium text-ink"
+                          : "rounded-[24px_24px_24px_4px] bg-white px-5 py-3 text-sm font-medium text-ink"
+                      }
+                    >
+                      {m.content}
+                    </span>
+                    {!isUser && m.translation && (
+                      <p className="mt-0.5 text-xs italic text-blush/75">
+                        {m.translation}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </section>
         )}

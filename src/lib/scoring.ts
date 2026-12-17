@@ -5,6 +5,7 @@ import { z } from "zod";
 import { env } from "~/env";
 
 const groq = new Groq({ apiKey: env.GROQ_API_KEY });
+const GROQ_CHAT_MODEL = "openai/gpt-oss-120b";
 
 export const feedbackSchema = z.object({
   overallScore: z.number().int().min(0).max(100),
@@ -47,7 +48,7 @@ export async function generateFeedback(
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const completion = await groq.chat.completions.create({
-        model: "llama-3.3-70b-versatile",
+        model: GROQ_CHAT_MODEL,
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userContent },
@@ -94,7 +95,7 @@ RULES:
 
   try {
     const completion = await groq.chat.completions.create({
-      model: "llama-3.3-70b-versatile",
+      model: GROQ_CHAT_MODEL,
       messages: [
         { role: "system", content: fullSystem },
         ...history,
@@ -138,7 +139,7 @@ RULES:
 
   try {
     const completion = await groq.chat.completions.create({
-      model: "llama-3.3-70b-versatile",
+      model: GROQ_CHAT_MODEL,
       messages: [{ role: "system", content: system }],
       response_format: { type: "json_object" },
       temperature: 0.7,
