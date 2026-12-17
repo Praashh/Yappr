@@ -53,4 +53,28 @@ export const userRouter = createTRPCRouter({
 
       return { success: true };
     }),
+
+  updateProfile: protectedProcedure
+    .input(z.object({ firstName: z.string().trim().min(1).max(80) }))
+    .mutation(async ({ ctx, input }) => {
+      await ctx.db.user.update({
+        where: { id: ctx.user.id },
+        data: { firstName: input.firstName },
+      });
+      return { success: true };
+    }),
+
+  deleteAllConversations: protectedProcedure.mutation(async ({ ctx }) => {
+    await ctx.db.conversation.deleteMany({
+      where: { userId: ctx.user.id },
+    });
+    return { success: true };
+  }),
+
+  deleteAccount: protectedProcedure.mutation(async ({ ctx }) => {
+    await ctx.db.user.delete({
+      where: { id: ctx.user.id },
+    });
+    return { success: true };
+  }),
 });

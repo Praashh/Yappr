@@ -1052,59 +1052,6 @@ function WhoItsForSection() {
   );
 }
 
-function PricingSection() {
-  return (
-    <section className="bg-[#3B0A1E] px-6 py-20 text-white">
-      <div className="mx-auto max-w-[720px] text-center">
-        <h2
-          className="font-display mb-4 font-black"
-          style={{
-            fontStretch: "110%",
-            fontSize: "clamp(28px, 5vw, 48px)",
-            lineHeight: 1.1,
-          }}
-        >
-          How Yappr makes money
-        </h2>
-        <div className="mx-auto flex max-w-lg flex-col items-center gap-4 sm:flex-row sm:gap-6">
-          <div className="flex-1 rounded-xl bg-white/10 p-5">
-            <p
-              className="font-display mb-1 text-[32px] font-black"
-              style={{ fontStretch: "120%", color: "#FFD64A" }}
-            >
-              Free
-            </p>
-            <p className="text-[16px]">5 min trial</p>
-            <p className="text-[14px] text-white/60">Get your first score</p>
-          </div>
-          <span
-            className="text-[28px]"
-            style={{ color: "#FFB0CE" }}
-            aria-hidden
-          >
-            &rarr;
-          </span>
-          <div className="flex-1 rounded-xl bg-white/10 p-5 ring-2 ring-[#D4220E]/50">
-            <p
-              className="font-display mb-1 text-[32px] font-black"
-              style={{ fontStretch: "120%", color: "#FFD64A" }}
-            >
-              &#8377;100
-            </p>
-            <p className="text-[16px]">Week Pass &middot; 40 min</p>
-            <p className="text-[14px] text-white/60">
-              One-time, no subscription
-            </p>
-          </div>
-        </div>
-        <p className="mt-6 text-[16px] text-white/60">
-          Try free for 5 minutes &rarr; get your score &rarr; keep going with a
-          &#8377;100 Week Pass (40 min). Nothing auto-renews.
-        </p>
-      </div>
-    </section>
-  );
-}
 
 function ClosingCtaSection({ startHref }: { startHref: string }) {
   return (
@@ -1396,8 +1343,6 @@ export function LandingPage() {
       />
 
       <WhoItsForSection />
-
-      <PricingSection />
 
       <ClosingCtaSection startHref={startHref} />
 

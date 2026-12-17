@@ -207,7 +207,7 @@ function DashboardContent() {
 
       <header className="mx-auto flex min-h-[88px] max-w-[1200px] items-center justify-between gap-6">
         <Link
-          href="/dashboard"
+          href="/"
           aria-label="Yappr dashboard"
           className="plain font-display text-[28px] font-black leading-[44px] text-[#3B0A1E] no-underline"
           style={{ fontStretch: "120%" }}
@@ -260,6 +260,16 @@ function DashboardContent() {
               id="account-menu"
               className="absolute right-0 top-[56px] flex w-[200px] flex-col rounded-[20px] border-2 border-[#3B0A1E] bg-white p-2 shadow-lg"
             >
+              <button
+                type="button"
+                className="db-item flex min-h-[48px] items-center rounded-[12px] border-0 bg-transparent px-[18px] text-left font-semibold text-[#3B0A1E]"
+                onClick={() => {
+                  setMenu(false);
+                  router.push("/history");
+                }}
+              >
+                History
+              </button>
               <button
                 type="button"
                 className="db-item flex min-h-[48px] items-center rounded-[12px] border-0 bg-transparent px-[18px] text-left font-semibold text-[#3B0A1E]"

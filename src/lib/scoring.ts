@@ -7,6 +7,38 @@ import { env } from "~/env";
 const groq = new Groq({ apiKey: env.GROQ_API_KEY });
 const GROQ_CHAT_MODEL = "openai/gpt-oss-120b";
 
+const rawFeedbackSchema = z.object({
+  overallScore: z.number().int().min(0).max(100),
+  fluencyScore: z.number().int().min(0).max(100),
+  grammarScore: z.number().int().min(0).max(100),
+  clarityScore: z.number().int().min(0).max(100),
+  fillerWordCount: z.number().int().min(0),
+  headline: z.string().min(1).optional(),
+  summary: z.string().min(1),
+  improvedAnswer: z.string().min(1).optional(),
+  improvements: z
+    .array(
+      z.object({
+        youSaid: z.string().min(1),
+        youSaidTransliteration: z.string().optional(),
+        youSaidTranslation: z.string().optional(),
+        better: z.string().min(1),
+        betterTransliteration: z.string().optional(),
+        betterTranslation: z.string().optional(),
+        reason: z.string().min(1),
+      }),
+    )
+    .optional(),
+  wins: z
+    .array(
+      z.object({
+        phrase: z.string().min(1),
+        note: z.string().min(1),
+      }),
+    )
+    .optional(),
+});
+
 export const feedbackSchema = z.object({
   overallScore: z.number().int().min(0).max(100),
   fluencyScore: z.number().int().min(0).max(100),
@@ -24,14 +56,25 @@ function buildSystemPrompt(nativeLanguage: string, targetLanguage: string) {
 
 The learner's native language is ${nativeLanguage}. They are learning ${targetLanguage}.
 
-Return STRICT JSON with exactly these fields:
+Return STRICT JSON with these fields:
 - overallScore (0-100): overall speaking quality in the target language
 - fluencyScore (0-100): how smooth and natural the speech was
 - grammarScore (0-100): correctness of grammar and sentence structure
 - clarityScore (0-100): how clear and easy to understand the message was
 - fillerWordCount (integer): total filler words used (um, uh, like, so, basically, literally, actually, you know, I mean, sort of, kind of)
-- summary (string): 2-4 short coaching tips as a single paragraph. Write this in ${nativeLanguage} so the learner understands.
-- improvedAnswer (string): rewrite the learner's weakest answer in ${targetLanguage} to sound confident and polished
+- headline (string): short, encouraging 3-6 word headline in ${nativeLanguage} (e.g., "You got where you were going" or "Great start ordering coffee")
+- summary (string): 1-2 short, encouraging sentences in ${nativeLanguage} summarizing how they did and what to tweak.
+- improvements (array of 1 to 2 objects): specific lines the learner said that can be improved, each with:
+  - youSaid: exact phrase the learner said (in ${targetLanguage})
+  - youSaidTransliteration: romanized pronunciation (empty string if ${targetLanguage} uses Latin alphabet)
+  - youSaidTranslation: ${nativeLanguage} translation
+  - better: a more natural/polite phrasing in ${targetLanguage}
+  - betterTransliteration: romanized pronunciation (empty string if Latin alphabet)
+  - betterTranslation: ${nativeLanguage} translation
+  - reason: 1 short sentence in ${nativeLanguage} explaining why the better phrasing works
+- wins (array of 1 to 2 objects): things the learner did well, each with:
+  - phrase: a good phrase or word the learner used in ${targetLanguage}
+  - note: 1 short encouraging sentence in ${nativeLanguage} praising what they did well
 
 Return ONLY the JSON object, no markdown fences or extra text.`;
 }
@@ -60,8 +103,28 @@ export async function generateFeedback(
       const raw = completion.choices[0]?.message?.content;
       if (!raw) continue;
 
-      const parsed = feedbackSchema.safeParse(JSON.parse(raw));
-      if (parsed.success) return parsed.data;
+      const parsed = rawFeedbackSchema.safeParse(JSON.parse(raw));
+      if (parsed.success) {
+        const d = parsed.data;
+        const structuredImproved =
+          d.improvements || d.wins || d.headline
+            ? JSON.stringify({
+                headline: d.headline,
+                improvements: d.improvements ?? [],
+                wins: d.wins ?? [],
+              })
+            : (d.improvedAnswer ?? "Keep practising!");
+
+        return {
+          overallScore: d.overallScore,
+          fluencyScore: d.fluencyScore,
+          grammarScore: d.grammarScore,
+          clarityScore: d.clarityScore,
+          fillerWordCount: d.fillerWordCount,
+          summary: d.summary,
+          improvedAnswer: structuredImproved,
+        };
+      }
 
       console.error("[SCORING] Zod validation failed:", parsed.error.flatten());
     } catch (err) {

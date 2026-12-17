@@ -123,4 +123,31 @@ export const translatorRouter = createTRPCRouter({
 
       return { success: true };
     }),
+
+  list: protectedProcedure.query(async ({ ctx }) => {
+    return ctx.db.translationSession.findMany({
+      where: { userId: ctx.user.id },
+      orderBy: { startedAt: "desc" },
+      select: {
+        id: true,
+        myLanguage: true,
+        theirLanguage: true,
+        status: true,
+        durationSeconds: true,
+        startedAt: true,
+      },
+    });
+  }),
+
+  delete: protectedProcedure
+    .input(z.object({ id: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      const deleted = await ctx.db.translationSession.deleteMany({
+        where: { id: input.id, userId: ctx.user.id },
+      });
+      if (deleted.count === 0) {
+        throw new TRPCError({ code: "NOT_FOUND" });
+      }
+      return { success: true };
+    }),
 });

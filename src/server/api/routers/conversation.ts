@@ -172,6 +172,41 @@ export const conversationRouter = createTRPCRouter({
         throw new TRPCError({ code: "NOT_FOUND" });
       }
 
-      return conversation;
+      const previous = await ctx.db.conversation.findFirst({
+        where: {
+          userId: ctx.user.id,
+          id: { not: conversation.id },
+          startedAt: { lt: conversation.startedAt },
+          feedback: { isNot: null },
+        },
+        orderBy: { startedAt: "desc" },
+        select: {
+          feedback: {
+            select: {
+              fluencyScore: true,
+              grammarScore: true,
+              clarityScore: true,
+              fillerWordCount: true,
+            },
+          },
+        },
+      });
+
+      return {
+        ...conversation,
+        previousFeedback: previous?.feedback ?? null,
+      };
+    }),
+
+  delete: protectedProcedure
+    .input(z.object({ id: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      const deleted = await ctx.db.conversation.deleteMany({
+        where: { id: input.id, userId: ctx.user.id },
+      });
+      if (deleted.count === 0) {
+        throw new TRPCError({ code: "NOT_FOUND" });
+      }
+      return { success: true };
     }),
 });
