@@ -108,14 +108,16 @@ export async function POST(req: Request) {
     content: m.content,
   }));
 
-  // Get the system prompt
+  // Get the system prompt & goals
   let systemPrompt: string;
+  let scenarioGoals: string[] | undefined;
   if (conversation.mode === "LEARN") {
     const step = getStepBySlug(conversation.scenario);
     systemPrompt = step?.tutorPrompt ?? "You are a language tutor.";
   } else {
     const scenario = getScenarioBySlug(conversation.scenario);
     systemPrompt = scenario?.aiRolePrompt ?? "You are a conversation partner.";
+    scenarioGoals = scenario?.goals;
   }
 
   const reply = await generateReply({
@@ -125,6 +127,7 @@ export async function POST(req: Request) {
     targetLanguage: getLanguageName(conversation.language),
     nativeLanguage: getLanguageName(conversation.nativeLanguage),
     level: conversation.user.level,
+    goals: scenarioGoals,
   });
 
   if (!reply) {
@@ -149,7 +152,14 @@ export async function POST(req: Request) {
   return NextResponse.json({
     transcript,
     reply: reply.reply,
+    transliteration: reply.transliteration,
     translation: reply.translation,
+    userTranslation: reply.userTranslation,
+    userTransliteration: reply.userTransliteration,
+    better: reply.better ?? null,
+    betterTransliteration: reply.betterTransliteration ?? null,
+    hint: reply.hint ?? null,
+    goalsCompleted: reply.goalsCompleted ?? [],
     secondsRemaining: newBalance,
   });
 }

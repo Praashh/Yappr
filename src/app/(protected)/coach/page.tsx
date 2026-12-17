@@ -9,6 +9,8 @@ import type { PaywallReason } from "~/components/Paywall";
 import { LEARN_PATH, getStepBySlug } from "~/lib/learn-path";
 import { getLanguageName, getVoice } from "~/lib/languages";
 import { getLanguageUI, useLanguageFonts } from "~/lib/language-ui";
+import { PracticeIllustration } from "~/components/coach/PracticeIllustrations";
+import type { ReplyHint } from "~/lib/scoring";
 
 type Tab = "learn" | "practice";
 
@@ -124,12 +126,24 @@ function CoachContent() {
   const [tab, setTab] = useState<Tab>(initialTab);
   const [sel, setSel] = useState<number>(0);
   const [selInitialized, setSelInitialized] = useState(false);
+  const [selectedScenarioIdx, setSelectedScenarioIdx] = useState<number>(0);
 
   const [paywallReason, setPaywallReason] = useState<PaywallReason | null>(null);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<
-    { role: "USER" | "AGENT"; content: string; translation?: string }[]
+    {
+      role: "USER" | "AGENT";
+      content: string;
+      transliteration?: string;
+      translation?: string;
+      better?: string | null;
+      betterTransliteration?: string | null;
+    }[]
   >([]);
+  const [currentHint, setCurrentHint] = useState<ReplyHint | null>(null);
+  const [completedGoals, setCompletedGoals] = useState<number[]>([]);
+  const [showEnglish, setShowEnglish] = useState(true);
+  const [practiceCompleted, setPracticeCompleted] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
   const [isSending, setIsSending] = useState(false);
@@ -142,8 +156,10 @@ function CoachContent() {
   const [micError, setMicError] = useState<string | null>(null);
   const [activeMeta, setActiveMeta] = useState<{
     mode: "LEARN" | "PRACTICE";
+    slug: string;
     title: string;
     guide: string;
+    goals: string[];
   } | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -212,12 +228,17 @@ function CoachContent() {
         mode === "PRACTICE" ? scenarios.find((s) => s.slug === slug) : null;
       setActiveMeta({
         mode,
+        slug,
         title: step?.title ?? scenario?.title ?? slug.replace(/-/g, " "),
         guide:
           step?.goal ??
           scenario?.description ??
           "Listen to Yappr and reply out loud.",
+        goals: scenario?.goals ?? [],
       });
+      setPracticeCompleted(false);
+      setCompletedGoals([]);
+      setCurrentHint(result.opening?.hint ?? null);
       setConversationId(result.conversationId);
       setSecondsLeft(result.secondsRemaining);
       setMessages(
@@ -226,6 +247,7 @@ function CoachContent() {
               {
                 role: "AGENT",
                 content: result.opening.reply,
+                transliteration: result.opening.transliteration,
                 translation: result.opening.translation,
               },
             ]
@@ -325,7 +347,14 @@ function CoachContent() {
       const data = (await res.json()) as {
         transcript?: string;
         reply?: string;
+        transliteration?: string;
         translation?: string;
+        userTranslation?: string;
+        userTransliteration?: string;
+        better?: string | null;
+        betterTransliteration?: string | null;
+        hint?: ReplyHint | null;
+        goalsCompleted?: number[];
         outOfTime?: boolean;
         secondsRemaining?: number;
       };
@@ -333,7 +362,14 @@ function CoachContent() {
       if (data.transcript) {
         setMessages((prev) => [
           ...prev,
-          { role: "USER", content: data.transcript! },
+          {
+            role: "USER",
+            content: data.transcript!,
+            transliteration: data.userTransliteration,
+            translation: data.userTranslation,
+            better: data.better ?? null,
+            betterTransliteration: data.betterTransliteration ?? null,
+          },
         ]);
       }
 
@@ -348,9 +384,16 @@ function CoachContent() {
           {
             role: "AGENT",
             content: data.reply!,
+            transliteration: data.transliteration,
             translation: data.translation,
           },
         ]);
+        setCurrentHint(data.hint ?? null);
+        if (Array.isArray(data.goalsCompleted) && data.goalsCompleted.length > 0) {
+          setCompletedGoals((prev) =>
+            Array.from(new Set([...prev, ...data.goalsCompleted!])),
+          );
+        }
         if (user?.targetLanguage) {
           speakText(data.reply, user.targetLanguage);
         }
@@ -364,6 +407,26 @@ function CoachContent() {
     } finally {
       setIsSending(false);
     }
+  }
+
+  async function handleFinishPractice() {
+    if (!conversationId) return;
+    window.speechSynthesis?.cancel();
+    const userTurns = messages.filter((m) => m.role === "USER").length;
+    if (userTurns === 0) {
+      setConversationId(null);
+      setActiveMeta(null);
+      setPracticeCompleted(false);
+      return;
+    }
+
+    try {
+      await endMutation.mutateAsync({ conversationId });
+      void utils.user.me.invalidate();
+    } catch {
+      // still show completion screen so user can navigate or retry
+    }
+    setPracticeCompleted(true);
   }
 
   async function handleEndConversation(timedOut = false) {
@@ -394,7 +457,319 @@ function CoachContent() {
     };
   }, []);
 
-  // Active conversation view
+  // Active Practice conversation & completion view
+  if (conversationId && activeMeta?.mode === "PRACTICE") {
+    return (
+      <div className="yappr-focus-dark flex min-h-screen flex-col bg-[#3B0A1E] text-white">
+        {paywallReason && (
+          <Paywall reason={paywallReason} onClose={() => setPaywallReason(null)} />
+        )}
+
+        {/* Top bar */}
+        <header className="mx-auto flex w-full max-w-[1200px] items-center justify-between px-6 py-6">
+          <button
+            type="button"
+            disabled={endMutation.isPending || isRecording}
+            onClick={() => {
+              if (practiceCompleted) {
+                setConversationId(null);
+                setActiveMeta(null);
+                setPracticeCompleted(false);
+              } else {
+                void handleFinishPractice();
+              }
+            }}
+            className="cta rounded-full border border-[#FFB0CE]/45 bg-transparent px-5 py-1.5 text-sm font-semibold text-white transition hover:bg-white/10 disabled:opacity-50"
+          >
+            {endMutation.isPending ? "Saving..." : "End"}
+          </button>
+
+          <h1 className="font-display m-0 text-lg font-black tracking-tight text-white sm:text-xl">
+            {activeMeta.title}
+          </h1>
+
+          <div className="flex items-center gap-2.5">
+            <span className="text-sm font-semibold text-white">Show English</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={showEnglish}
+              aria-label="Show English"
+              onClick={() => setShowEnglish((v) => !v)}
+              className={`relative inline-flex h-7 w-12 items-center rounded-full border-2 transition-colors ${
+                showEnglish
+                  ? "border-[#FFD64A] bg-[#FFD64A]"
+                  : "border-[#FFB0CE]/40 bg-transparent"
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 rounded-full transition-transform ${
+                  showEnglish
+                    ? "translate-x-5 bg-[#3B0A1E]"
+                    : "translate-x-0.5 bg-white"
+                }`}
+              />
+            </button>
+          </div>
+        </header>
+
+        {showLowBanner && secondsLeft > 0 && secondsLeft <= 60 && (
+          <div className="flex items-center justify-center gap-3 bg-[#D4220E]/20 px-4 py-2">
+            <span className="text-sm font-medium text-[#FFB0CE]">
+              {formatTime(secondsLeft)} left
+            </span>
+            <button
+              type="button"
+              onClick={() => setPaywallReason("low_balance")}
+              className="cta rounded-full bg-[#D4220E] px-3 py-1 text-xs font-semibold text-white"
+            >
+              Get more minutes
+            </button>
+          </div>
+        )}
+
+        {/* Main 2-column Practice area */}
+        <main className="mx-auto grid w-full max-w-[1160px] flex-1 grid-cols-1 items-center gap-10 px-6 pb-12 pt-4 lg:grid-cols-[0.88fr_1.12fr]">
+          {/* Left column: Mouth mic OR Completion screen + Goals */}
+          <div className="flex flex-col items-center text-center">
+            {!practiceCompleted ? (
+              <>
+                <button
+                  type="button"
+                  onClick={isRecording ? stopRecording : startRecording}
+                  disabled={isSending || isSpeaking}
+                  aria-label={
+                    isRecording ? "Stop recording" : "Tap to speak"
+                  }
+                  className={`mouth group relative flex items-center justify-center rounded-full border-0 bg-transparent p-2 disabled:opacity-60 ${
+                    isRecording ? "scale-105" : ""
+                  }`}
+                >
+                  <svg
+                    width="220"
+                    height="120"
+                    viewBox="0 0 220 120"
+                    className="overflow-visible"
+                    aria-hidden="true"
+                  >
+                    {/* Outer lips */}
+                    <path
+                      d="M8,60 C46,16 84,14 110,28 C136,14 174,16 212,60 C174,104 136,108 110,108 C84,108 46,104 8,60 Z"
+                      fill="#D4220E"
+                    />
+                    {/* Mouth opening */}
+                    <path
+                      d="M44,60 C72,44 148,44 176,60 C148,84 72,84 44,60 Z"
+                      fill="#3B0A1E"
+                    />
+                    {/* Pink tongue */}
+                    <path
+                      d="M74,73 Q110,58 146,73 Q110,83 74,73 Z"
+                      fill="#FFB0CE"
+                    />
+                  </svg>
+                  <span
+                    className={`absolute flex h-10 w-10 items-center justify-center rounded-full transition ${
+                      isRecording
+                        ? "animate-pulse bg-[#FFD64A] text-[#3B0A1E]"
+                        : "text-white"
+                    }`}
+                  >
+                    <MicIcon />
+                  </span>
+                </button>
+
+                {micError && (
+                  <p className="mt-2 max-w-xs text-sm font-medium text-[#D4220E]">
+                    {micError}
+                  </p>
+                )}
+
+                <p className="mt-4 text-base font-bold text-white">
+                  {isRecording
+                    ? `Listening... Tap to stop (${formatTime(recordingTime)})`
+                    : isSending
+                      ? "Thinking..."
+                      : isSpeaking
+                        ? "Listen to Yappr..."
+                        : "Your turn. Tap to speak"}
+                </p>
+              </>
+            ) : (
+              <div className="pop flex flex-col items-center">
+                <h2
+                  className="font-display m-0 font-black leading-[0.98] tracking-[-0.02em] text-white"
+                  style={{
+                    fontStretch: "100%",
+                    fontSize: "clamp(42px, 5vw, 62px)",
+                  }}
+                >
+                  You got
+                  <br />
+                  through it
+                </h2>
+
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/conversation/${conversationId}`)}
+                    className="cta cta-light rounded-full bg-[#FFD64A] px-6 py-3 text-sm font-bold text-[#3B0A1E]"
+                  >
+                    See my review
+                  </button>
+                  <button
+                    type="button"
+                    disabled={startMutation.isPending}
+                    onClick={() => handleStart("PRACTICE", activeMeta.slug)}
+                    className="cta rounded-full border border-[#FFB0CE]/45 bg-transparent px-6 py-3 text-sm font-bold text-white hover:bg-white/10 disabled:opacity-50"
+                  >
+                    Do it again
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConversationId(null);
+                    setActiveMeta(null);
+                    setPracticeCompleted(false);
+                  }}
+                  className="plain mt-5 border-0 bg-transparent text-sm font-semibold text-[#FFB0CE] underline underline-offset-4"
+                >
+                  Pick another situation
+                </button>
+              </div>
+            )}
+
+            {/* Goals checklist */}
+            {activeMeta.goals.length > 0 && (
+              <ul className="mt-8 flex flex-col items-start gap-3 text-left">
+                {activeMeta.goals.map((goal, idx) => {
+                  const done = completedGoals.includes(idx);
+                  return (
+                    <li
+                      key={goal}
+                      className="flex items-center gap-3 text-sm font-semibold text-white"
+                    >
+                      {done ? (
+                        <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-[#FFD64A] text-[#3B0A1E]">
+                          <svg
+                            width="14"
+                            height="14"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="3.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M5 12.5l4.5 4.5L19 7.5" />
+                          </svg>
+                        </span>
+                      ) : (
+                        <span className="h-6 w-6 flex-none rounded-full border-2 border-[#FFD64A]" />
+                      )}
+                      <span>{goal}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          {/* Right column: Conversation transcript + Better + Hint */}
+          <div className="flex max-h-[74vh] flex-col gap-5 overflow-y-auto pr-1">
+            {messages.map((m, i) => {
+              const isUser = m.role === "USER";
+              return (
+                <div
+                  key={i}
+                  className={`pop flex max-w-[85%] flex-col gap-1.5 ${
+                    isUser ? "items-end self-end" : "items-start self-start"
+                  }`}
+                >
+                  <div
+                    className={
+                      isUser
+                        ? "rounded-[24px_24px_4px_24px] bg-[#FFD64A] px-6 py-4 text-[#3B0A1E] shadow-sm"
+                        : "rounded-[24px_24px_24px_4px] bg-white px-6 py-4 text-[#3B0A1E] shadow-sm"
+                    }
+                  >
+                    <p className="m-0 text-xl font-extrabold leading-snug">
+                      {m.content}
+                    </p>
+                    {m.transliteration && (
+                      <p className="m-0 mt-1 text-sm font-bold text-[#3B0A1E]">
+                        {m.transliteration}
+                      </p>
+                    )}
+                    {showEnglish && m.translation && (
+                      <p className="m-0 mt-0.5 text-sm font-medium text-[#3B0A1E]/75">
+                        {m.translation}
+                      </p>
+                    )}
+                    {!isUser && user?.targetLanguage && (
+                      <button
+                        type="button"
+                        onClick={() => speakText(m.content, user.targetLanguage!)}
+                        className="mt-2 rounded-full bg-[#3B0A1E]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#3B0A1E] transition hover:bg-[#3B0A1E]/20"
+                      >
+                        Replay
+                      </button>
+                    )}
+                  </div>
+
+                  {isUser && m.better && (
+                    <div className="mt-1 text-right text-sm">
+                      <span className="font-medium text-[#FFB0CE]">Better: </span>
+                      <span className="font-bold text-white">{m.better}</span>
+                      {m.betterTransliteration && (
+                        <p className="m-0 text-xs font-semibold text-white/90">
+                          {m.betterTransliteration}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {isSending && (
+              <div className="pop playing flex max-w-[80%] items-center gap-3 self-start rounded-[24px_24px_24px_4px] bg-white px-6 py-4 text-[#3B0A1E]">
+                <WaveBars color="bg-[#3B0A1E]" />
+                <span className="text-sm font-bold text-[#3B0A1E]/70">
+                  Replying...
+                </span>
+              </div>
+            )}
+
+            {!practiceCompleted && !isSending && currentHint && (
+              <div className="pop max-w-[85%] self-end rounded-[24px_24px_4px_24px] border border-dashed border-[#FFD64A]/70 bg-[#FFD64A]/[0.04] px-6 py-4 text-left">
+                <p className="m-0 text-lg font-extrabold leading-snug text-[#FFD64A]">
+                  {currentHint.text}
+                </p>
+                {currentHint.transliteration && (
+                  <p className="m-0 mt-1 text-sm font-bold text-white">
+                    {currentHint.transliteration}
+                  </p>
+                )}
+                {showEnglish && currentHint.translation && (
+                  <p className="m-0 mt-0.5 text-sm font-medium text-[#F3CBDA]">
+                    {currentHint.translation}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div ref={transcriptEndRef} />
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // Active conversation view (Learn mode)
   if (conversationId) {
     const userTurns = messages.filter((m) => m.role === "USER").length;
 
@@ -1144,65 +1519,150 @@ function CoachContent() {
           </>
         ) : (
           /* Practice tab */
-          <section className="flex flex-col gap-8">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-10 gap-y-2.5">
-              <h2
-                className="font-display m-0 font-black leading-[1.05]"
-                style={{
-                  fontStretch: "100%",
-                  fontSize: "clamp(28px, 3.6vw, 46px)",
-                }}
-              >
-                Pick a real-life situation
-              </h2>
-              <p className="m-0 max-w-[34em] leading-[1.5] text-[#FFB0CE]">
-                Yappr plays the other person and talks first — just listen and
-                reply out loud.
-              </p>
-            </div>
+          (() => {
+            const featuredScenarios = scenarios.filter((s) => !s.isFreeTalk);
+            const selectedScenario =
+              featuredScenarios[selectedScenarioIdx] ?? featuredScenarios[0];
+            const freeTalkScenario = scenarios.find((s) => s.isFreeTalk);
 
-            <div
-              className="grid gap-5"
-              style={{
-                gridTemplateColumns:
-                  "repeat(auto-fit, minmax(min(320px, 100%), 1fr))",
-              }}
-            >
-              {scenarios.map((s, idx) => (
-                <button
-                  key={s.slug}
-                  type="button"
-                  disabled={startMutation.isPending}
-                  onClick={() => handleStart("PRACTICE", s.slug)}
-                  className="pop cta group flex flex-col justify-between rounded-[32px_32px_32px_6px] border-0 bg-[#4C142C] p-7 text-left text-white transition hover:bg-[#5A1A35] disabled:opacity-50"
-                  style={{ animationDelay: `${idx * 45}ms` }}
-                >
-                  <div>
-                    <div className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFD64A] text-2xl">
-                      {s.emoji}
+            return (
+              <div className="flex flex-col gap-16">
+                {/* Featured selected situation hero */}
+                {selectedScenario && (
+                  <section
+                    aria-live="polite"
+                    className="grid items-center gap-x-[64px] gap-y-10"
+                    style={{
+                      gridTemplateColumns:
+                        "repeat(auto-fit, minmax(min(400px, 100%), 1fr))",
+                    }}
+                  >
+                    <div className="flex flex-col items-start gap-5">
+                      <p className="m-0 text-base font-bold text-[#FFD64A]">
+                        {selectedScenario.roleLabel}
+                      </p>
+                      <h2
+                        className="font-display m-0 font-black leading-[0.98] tracking-[-0.02em] text-white"
+                        style={{
+                          fontStretch: "100%",
+                          fontSize: "clamp(38px, 5vw, 64px)",
+                          textWrap: "balance",
+                        }}
+                      >
+                        {selectedScenario.title}
+                      </h2>
+
+                      <div className="mt-1 flex flex-col gap-3">
+                        <p className="m-0 text-sm font-medium text-[#F3CBDA]">
+                          In this conversation, try to:
+                        </p>
+                        <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+                          {selectedScenario.goals.map((goal) => (
+                            <li
+                              key={goal}
+                              className="flex items-center gap-3 text-[15px] font-semibold text-white"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="h-5 w-5 flex-none rounded-full border-2 border-[#FFD64A]"
+                              />
+                              <span>{goal}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={startMutation.isPending}
+                        onClick={() =>
+                          handleStart("PRACTICE", selectedScenario.slug)
+                        }
+                        className="cta cta-light mt-2 inline-flex min-h-[56px] items-center gap-2.5 rounded-full border-0 bg-[#FFD64A] px-7 text-base font-bold text-[#3B0A1E] disabled:opacity-50"
+                      >
+                        <MicIcon />
+                        {startMutation.isPending ? "Starting..." : "Start talking"}
+                      </button>
                     </div>
-                    <p
-                      className="font-display mb-2 text-2xl font-black text-[#FFD64A]"
-                      style={{ fontStretch: "105%" }}
+
+                    <div className="overflow-hidden rounded-[28px] shadow-xl">
+                      <div className="aspect-[16/10] w-full">
+                        <PracticeIllustration slug={selectedScenario.slug} />
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                {/* Choose a situation 3-column grid */}
+                <section className="flex flex-col gap-7">
+                  <h2
+                    className="font-display m-0 font-black leading-[1.05] text-white"
+                    style={{
+                      fontStretch: "100%",
+                      fontSize: "clamp(28px, 3.4vw, 40px)",
+                    }}
+                  >
+                    Choose a situation
+                  </h2>
+
+                  <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+                    {featuredScenarios.map((s, idx) => {
+                      const isSelected = idx === selectedScenarioIdx;
+                      return (
+                        <button
+                          key={s.slug}
+                          type="button"
+                          onClick={() => {
+                            setSelectedScenarioIdx(idx);
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                          className="group flex flex-col border-0 bg-transparent p-0 text-left text-white"
+                        >
+                          <div
+                            className={`aspect-[16/10] w-full overflow-hidden rounded-[22px] transition ${
+                              isSelected
+                                ? "ring-[3px] ring-[#FFD64A]"
+                                : "ring-1 ring-white/10 group-hover:ring-2 group-hover:ring-[#FFB0CE]/60"
+                            }`}
+                          >
+                            <PracticeIllustration slug={s.slug} />
+                          </div>
+                          <span className="mt-3 text-[16px] font-bold text-white">
+                            {s.title}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* Got something else to say? */}
+                {freeTalkScenario && (
+                  <section className="flex flex-wrap items-center justify-between gap-4 rounded-[24px] border border-white/10 bg-[#4C142C] px-7 py-6">
+                    <div>
+                      <h3 className="m-0 text-lg font-bold text-white">
+                        Got something else to say?
+                      </h3>
+                      <p className="m-0 mt-1 text-sm text-[#F3CBDA]">
+                        Record anything you like and Yappr will show you a better
+                        way to say it.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={startMutation.isPending}
+                      onClick={() =>
+                        handleStart("PRACTICE", freeTalkScenario.slug)
+                      }
+                      className="cta rounded-full border border-[#FFB0CE]/50 bg-transparent px-6 py-2.5 text-sm font-bold text-white transition hover:bg-white/10 disabled:opacity-50"
                     >
-                      {s.title}
-                    </p>
-                    <p className="m-0 text-[17px] leading-[1.5] text-[#F3CBDA]">
-                      {s.description}
-                    </p>
-                  </div>
-                  <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4">
-                    <span className="text-sm font-semibold text-[#FFB0CE]">
-                      Yappr talks first
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFD64A] px-4 py-1.5 text-sm font-bold text-[#3B0A1E]">
-                      Start &rarr;
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </section>
+                      Say anything
+                    </button>
+                  </section>
+                )}
+              </div>
+            );
+          })()
         )}
       </main>
 

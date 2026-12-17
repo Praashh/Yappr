@@ -72,6 +72,31 @@ export async function generateFeedback(
   return null;
 }
 
+export interface ReplyHint {
+  text: string;
+  transliteration?: string;
+  translation: string;
+}
+
+export interface GeneratedReply {
+  reply: string;
+  transliteration?: string;
+  translation: string;
+  userTranslation?: string;
+  userTransliteration?: string;
+  better?: string | null;
+  betterTransliteration?: string | null;
+  hint?: ReplyHint | null;
+  goalsCompleted?: number[];
+}
+
+export interface GeneratedOpening {
+  reply: string;
+  transliteration?: string;
+  translation: string;
+  hint?: ReplyHint | null;
+}
+
 /** Generate the AI's reply for a conversation turn. */
 export async function generateReply(opts: {
   mode: "LEARN" | "PRACTICE";
@@ -80,8 +105,22 @@ export async function generateReply(opts: {
   targetLanguage: string;
   nativeLanguage: string;
   level: string;
-}): Promise<{ reply: string; translation: string } | null> {
-  const { mode, systemPrompt, history, targetLanguage, nativeLanguage, level } = opts;
+  goals?: string[];
+}): Promise<GeneratedReply | null> {
+  const { mode, systemPrompt, history, targetLanguage, nativeLanguage, level, goals } = opts;
+
+  const practiceExtras =
+    mode === "PRACTICE"
+      ? `
+- Also include in the JSON:
+  - "transliteration": romanized pronunciation of "reply" (empty string if ${targetLanguage} already uses the Latin alphabet)
+  - "userTranslation": translation of the learner's latest message into ${nativeLanguage}
+  - "userTransliteration": romanized pronunciation of the learner's latest message (empty string if Latin alphabet)
+  - "better": if the learner's latest message could sound more natural or polite in ${targetLanguage}, provide a short improved phrasing in ${targetLanguage}; otherwise null
+  - "betterTransliteration": romanized pronunciation of "better" (or null)
+  - "hint": { "text": "<a natural next reply the learner could say in ${targetLanguage}>", "transliteration": "<romanized pronunciation or empty string>", "translation": "<${nativeLanguage} translation>" }
+  ${goals && goals.length > 0 ? `- "goalsCompleted": array of 0-based indices from [${goals.map((g, idx) => `${idx}: "${g}"`).join(", ")}] that the learner has accomplished across the conversation so far.` : `- "goalsCompleted": []`}`
+      : "";
 
   const fullSystem = `${systemPrompt}
 
@@ -90,7 +129,7 @@ RULES:
 - For ${level.toLowerCase()} learners: use short, simple sentences.
 - Gently correct any mistakes the learner makes.
 - ${mode === "LEARN" ? "You are a language tutor. Explain concepts in the native language when needed, but practice phrases in the target language." : "Stay in character. Keep the conversation natural and flowing."}
-- Return STRICT JSON: { "reply": "<your response in ${targetLanguage}>", "translation": "<translation of your response in ${nativeLanguage}>" }
+- Return STRICT JSON: { "reply": "<your response in ${targetLanguage}>", "translation": "<translation of your response in ${nativeLanguage}>"${mode === "PRACTICE" ? ', "transliteration": "...", "userTranslation": "...", "userTransliteration": "...", "better": null, "betterTransliteration": null, "hint": { "text": "...", "transliteration": "...", "translation": "..." }, "goalsCompleted": []' : ""} }${practiceExtras}
 - Return ONLY the JSON object, no markdown fences or extra text.`;
 
   try {
@@ -107,9 +146,21 @@ RULES:
     const raw = completion.choices[0]?.message?.content;
     if (!raw) return null;
 
-    const parsed = JSON.parse(raw) as { reply?: string; translation?: string };
+    const parsed = JSON.parse(raw) as Partial<GeneratedReply>;
     if (parsed.reply && parsed.translation) {
-      return { reply: parsed.reply, translation: parsed.translation };
+      return {
+        reply: parsed.reply,
+        transliteration: parsed.transliteration,
+        translation: parsed.translation,
+        userTranslation: parsed.userTranslation,
+        userTransliteration: parsed.userTransliteration,
+        better: parsed.better ?? null,
+        betterTransliteration: parsed.betterTransliteration ?? null,
+        hint: parsed.hint ?? null,
+        goalsCompleted: Array.isArray(parsed.goalsCompleted)
+          ? parsed.goalsCompleted
+          : [],
+      };
     }
     return null;
   } catch (err) {
@@ -125,8 +176,16 @@ export async function generateOpening(opts: {
   targetLanguage: string;
   nativeLanguage: string;
   level: string;
-}): Promise<{ reply: string; translation: string } | null> {
+}): Promise<GeneratedOpening | null> {
   const { mode, prompt, targetLanguage, nativeLanguage, level } = opts;
+
+  const practiceExtras =
+    mode === "PRACTICE"
+      ? `
+- Also include:
+  - "transliteration": romanized pronunciation of "reply" (empty string if ${targetLanguage} uses the Latin alphabet)
+  - "hint": { "text": "<a simple, natural first reply the learner could say in ${targetLanguage}>", "transliteration": "<romanized pronunciation or empty string>", "translation": "<${nativeLanguage} translation>" }`
+      : "";
 
   const system = `${prompt}
 
@@ -134,7 +193,7 @@ RULES:
 - The learner's native language is ${nativeLanguage}. They are learning ${targetLanguage}. Level: ${level.toLowerCase()}.
 - ${mode === "LEARN" ? `Start by briefly explaining the goal of this lesson in ${nativeLanguage}, then teach the first phrase in ${targetLanguage}.` : `Generate your opening line in ${targetLanguage}, as if starting the conversation naturally.`}
 - For ${level.toLowerCase()} learners: use short, simple sentences.
-- Return STRICT JSON: { "reply": "<your opening in the appropriate language(s)>", "translation": "<translation in ${nativeLanguage}>" }
+- Return STRICT JSON: { "reply": "<your opening in the appropriate language(s)>", "translation": "<translation in ${nativeLanguage}>"${mode === "PRACTICE" ? ', "transliteration": "...", "hint": { "text": "...", "transliteration": "...", "translation": "..." }' : ""} }${practiceExtras}
 - Return ONLY the JSON object, no markdown fences or extra text.`;
 
   try {
@@ -148,9 +207,14 @@ RULES:
     const raw = completion.choices[0]?.message?.content;
     if (!raw) return null;
 
-    const parsed = JSON.parse(raw) as { reply?: string; translation?: string };
+    const parsed = JSON.parse(raw) as Partial<GeneratedOpening>;
     if (parsed.reply && parsed.translation) {
-      return { reply: parsed.reply, translation: parsed.translation };
+      return {
+        reply: parsed.reply,
+        transliteration: parsed.transliteration,
+        translation: parsed.translation,
+        hint: parsed.hint ?? null,
+      };
     }
     return null;
   } catch (err) {

@@ -109,7 +109,12 @@ export const conversationRouter = createTRPCRouter({
       return {
         conversationId: conversation.id,
         opening: opening
-          ? { reply: opening.reply, translation: opening.translation }
+          ? {
+              reply: opening.reply,
+              transliteration: opening.transliteration,
+              translation: opening.translation,
+              hint: opening.hint ?? null,
+            }
           : null,
         secondsRemaining: effectiveSeconds,
       };
