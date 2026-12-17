@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 type SpeechRecognitionLike = {
   continuous: boolean;
@@ -45,14 +45,10 @@ export function useMicRecorder() {
         // ignore
       }
     }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-    if (audioCtxRef.current) {
-      void audioCtxRef.current.close().catch(() => undefined);
-      audioCtxRef.current = null;
-    }
+    // Don't kill the stream/audioCtx here — the MediaRecorder fires
+    // ondataavailable + onstop asynchronously after .stop(). Tearing
+    // down the stream before those events fire drops the recorded data.
+    // Cleanup happens in the onstop handler instead.
   }, []);
 
   const startCapture = useCallback(async () => {
@@ -73,15 +69,28 @@ export function useMicRecorder() {
       };
       recorder.onstop = () => {
         if (chunks.length > 0) {
-          const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+          const mimeType =
+            recorder.mimeType ||
+            (chunks[0] instanceof Blob ? chunks[0].type : "") ||
+            "audio/webm";
+          const blob = new Blob(chunks, { type: mimeType });
           const url = URL.createObjectURL(blob);
           setAudioUrl((prev) => {
             if (prev) URL.revokeObjectURL(prev);
             return url;
           });
         }
+        // Now safe to tear down the stream and audio context
+        if (streamRef.current) {
+          streamRef.current.getTracks().forEach((track) => track.stop());
+          streamRef.current = null;
+        }
+        if (audioCtxRef.current) {
+          void audioCtxRef.current.close().catch(() => undefined);
+          audioCtxRef.current = null;
+        }
       };
-      recorder.start();
+      recorder.start(250);
 
       startVolumeMeter(stream);
       startSpeechRecognition();
@@ -156,7 +165,7 @@ export function useMicRecorder() {
     recognitionRef.current = rec;
   }
 
-  const hasStream = () => Boolean(streamRef.current);
+  const hasStream = useCallback(() => Boolean(streamRef.current), []);
 
   const resetForRecording = useCallback(() => {
     setTranscript("");
@@ -164,15 +173,27 @@ export function useMicRecorder() {
     setMouthLevel(0.55);
   }, []);
 
-  return {
-    mouthLevel,
-    setMouthLevel,
-    audioUrl,
-    transcript,
-    micError,
-    stopMedia,
-    startCapture,
-    hasStream,
-    resetForRecording,
-  };
+  return useMemo(
+    () => ({
+      mouthLevel,
+      setMouthLevel,
+      audioUrl,
+      transcript,
+      micError,
+      stopMedia,
+      startCapture,
+      hasStream,
+      resetForRecording,
+    }),
+    [
+      mouthLevel,
+      audioUrl,
+      transcript,
+      micError,
+      stopMedia,
+      startCapture,
+      hasStream,
+      resetForRecording,
+    ],
+  );
 }

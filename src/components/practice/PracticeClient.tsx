@@ -402,6 +402,16 @@ function RecordedPhase({
   const pbTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
+  useEffect(() => {
+    return () => {
+      if (pbTimerRef.current) clearTimeout(pbTimerRef.current);
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
+  }, [audioUrl]);
+
   const handlePlayback = () => {
     if (playing) {
       if (pbTimerRef.current) clearTimeout(pbTimerRef.current);
@@ -740,7 +750,9 @@ export function PracticeClient() {
     setRunning(false);
   }, [liveTimer, mic]);
 
-  useEffect(() => () => stopAll(), [stopAll]);
+  const stopAllRef = useRef(stopAll);
+  stopAllRef.current = stopAll;
+  useEffect(() => () => stopAllRef.current(), []);
 
   useEffect(() => {
     return () => {
