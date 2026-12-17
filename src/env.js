@@ -17,6 +17,8 @@ export const env = createEnv({
     LIVEKIT_API_SECRET: z.string().min(1),
     LIVEKIT_URL: z.string().url(),
     GROQ_API_KEY: z.string().min(1),
+    CARTESIA_API_KEY: z.string().min(1).optional(),
+    CARTESIA_VOICE_ID: z.string().min(1).optional(),
   },
   client: {
     NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z.string().min(1),
@@ -38,6 +40,8 @@ export const env = createEnv({
     LIVEKIT_API_SECRET: process.env.LIVEKIT_API_SECRET,
     LIVEKIT_URL: process.env.LIVEKIT_URL,
     GROQ_API_KEY: process.env.GROQ_API_KEY,
+    CARTESIA_API_KEY: process.env.CARTESIA_API_KEY,
+    CARTESIA_VOICE_ID: process.env.CARTESIA_VOICE_ID,
     NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:
       process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
     NEXT_PUBLIC_CLERK_SIGN_IN_URL: process.env.NEXT_PUBLIC_CLERK_SIGN_IN_URL,

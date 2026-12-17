@@ -166,6 +166,9 @@ function CoachContent() {
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
   const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
+  const ttsCacheRef = useRef<Map<string, string>>(new Map());
   const transcriptEndRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLElement>(null);
 
@@ -266,20 +269,98 @@ function CoachContent() {
     }
   }
 
-  function speakText(text: string, langCode: string) {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  const stopSpeaking = useCallback(() => {
+    ttsAbortRef.current?.abort();
+    ttsAbortRef.current = null;
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeaking(false);
+  }, []);
+
+  function fallbackBrowserSpeech(text: string, langCode: string) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setIsSpeaking(false);
+      return;
+    }
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = getVoice(langCode);
-    utter.rate = 0.9;
+    utter.rate = 0.92;
     setIsSpeaking(true);
     utter.onend = () => setIsSpeaking(false);
     utter.onerror = () => setIsSpeaking(false);
     window.speechSynthesis.speak(utter);
   }
 
+  async function speakText(text: string, langCode: string) {
+    if (typeof window === "undefined" || !text.trim()) return;
+    stopSpeaking();
+
+    const cacheKey = `${langCode}:${text}`;
+    const playAudioUrl = (url: string) => {
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      setIsSpeaking(true);
+      audio.onended = () => {
+        if (audioRef.current === audio) audioRef.current = null;
+        setIsSpeaking(false);
+      };
+      audio.onerror = () => {
+        if (audioRef.current === audio) audioRef.current = null;
+        setIsSpeaking(false);
+      };
+      audio.play().catch(() => {
+        if (audioRef.current === audio) audioRef.current = null;
+        setIsSpeaking(false);
+      });
+    };
+
+    const cachedUrl = ttsCacheRef.current.get(cacheKey);
+    if (cachedUrl) {
+      playAudioUrl(cachedUrl);
+      return;
+    }
+
+    const controller = new AbortController();
+    ttsAbortRef.current = controller;
+    setIsSpeaking(true);
+
+    try {
+      const res = await fetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, language: langCode }),
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        if (!controller.signal.aborted) {
+          fallbackBrowserSpeech(text, langCode);
+        }
+        return;
+      }
+
+      const blob = await res.blob();
+      if (controller.signal.aborted) return;
+
+      const objectUrl = URL.createObjectURL(blob);
+      ttsCacheRef.current.set(cacheKey, objectUrl);
+      playAudioUrl(objectUrl);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      fallbackBrowserSpeech(text, langCode);
+    }
+  }
+
   async function startRecording() {
     setMicError(null);
+    stopSpeaking();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
@@ -411,7 +492,7 @@ function CoachContent() {
 
   async function handleFinishPractice() {
     if (!conversationId) return;
-    window.speechSynthesis?.cancel();
+    stopSpeaking();
     const userTurns = messages.filter((m) => m.role === "USER").length;
     if (userTurns === 0) {
       setConversationId(null);
@@ -431,7 +512,7 @@ function CoachContent() {
 
   async function handleEndConversation(timedOut = false) {
     if (!conversationId) return;
-    window.speechSynthesis?.cancel();
+    stopSpeaking();
 
     try {
       await endMutation.mutateAsync({ conversationId });
@@ -450,12 +531,15 @@ function CoachContent() {
   }
 
   useEffect(() => {
+    const cache = ttsCacheRef.current;
     return () => {
-      window.speechSynthesis?.cancel();
+      stopSpeaking();
+      cache.forEach((url) => URL.revokeObjectURL(url));
+      cache.clear();
       if (recTimerRef.current) clearInterval(recTimerRef.current);
       streamRef.current?.getTracks().forEach((t) => t.stop());
     };
-  }, []);
+  }, [stopSpeaking]);
 
   // Active Practice conversation & completion view
   if (conversationId && activeMeta?.mode === "PRACTICE") {
