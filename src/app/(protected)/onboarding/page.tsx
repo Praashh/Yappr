@@ -5,6 +5,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { api } from "~/trpc/react";
 import {
   DISPLAY_FONT,
+  ALL_UI_LANGUAGE_CODES,
   LANGUAGES_UI,
   buildLips,
   getLanguageUI,
@@ -64,7 +65,7 @@ function OnboardingContent() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const movedRef = useRef(false);
 
-  useLanguageFonts(["hi", "ar", "ja"]);
+  useLanguageFonts(ALL_UI_LANGUAGE_CODES);
 
   useEffect(() => {
     if (!user || initialized) return;

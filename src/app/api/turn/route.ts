@@ -63,7 +63,9 @@ export async function POST(req: Request) {
     file: audioFile,
     model: "whisper-large-v3",
     response_format: "verbose_json",
-    prompt: "Um, uh, like, you know, I mean, so, basically, actually, literally",
+    ...(sttLanguage === "en"
+      ? { prompt: "Um, uh, like, you know, I mean, so, basically, actually, literally" }
+      : {}),
     ...(sttLanguage ? { language: sttLanguage } : {}),
   });
 
