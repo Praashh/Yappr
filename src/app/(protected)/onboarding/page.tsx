@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { api } from "~/trpc/react";
+import { captureClientEvent } from "~/lib/posthog-client";
 import {
   DISPLAY_FONT,
   ALL_UI_LANGUAGE_CODES,
@@ -123,6 +124,13 @@ function OnboardingContent() {
         nativeLanguage: speak,
         targetLanguage: learn,
         level,
+      });
+      captureClientEvent("onboarding_completed", {
+        nativeLanguage: speak,
+        targetLanguage: learn,
+        level,
+        isEdit,
+        destination,
       });
       router.push(destination);
     } catch {

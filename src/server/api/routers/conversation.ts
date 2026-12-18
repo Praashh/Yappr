@@ -7,6 +7,7 @@ import { getScenarioBySlug } from "~/lib/scenarios";
 import { getStepBySlug, getStepIndex, LEARN_PATH } from "~/lib/learn-path";
 import { getLanguageName } from "~/lib/languages";
 import { generateOpening } from "~/lib/scoring";
+import { captureServerEvent } from "~/lib/posthog-server";
 import { endConversation } from "~/server/end-conversation";
 
 export const conversationRouter = createTRPCRouter({
@@ -106,6 +107,16 @@ export const conversationRouter = createTRPCRouter({
         });
       }
 
+      await captureServerEvent({
+        distinctId: ctx.clerkId,
+        event: "conversation_started",
+        properties: {
+          mode: input.mode,
+          scenarioSlug: input.slug,
+          language: user.targetLanguage,
+        },
+      });
+
       return {
         conversationId: conversation.id,
         opening: opening
@@ -131,6 +142,7 @@ export const conversationRouter = createTRPCRouter({
       }
 
       await endConversation(input.conversationId);
+
       return { success: true };
     }),
 
@@ -207,6 +219,7 @@ export const conversationRouter = createTRPCRouter({
       if (deleted.count === 0) {
         throw new TRPCError({ code: "NOT_FOUND" });
       }
+
       return { success: true };
     }),
 });

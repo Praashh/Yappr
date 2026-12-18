@@ -11,6 +11,7 @@ import {
 } from "@livekit/components-react";
 import { ConnectionState } from "livekit-client";
 import { api } from "~/trpc/react";
+import { captureClientEvent } from "~/lib/posthog-client";
 import { Paywall } from "~/components/Paywall";
 import type { PaywallReason } from "~/components/Paywall";
 import { TRANSLATOR_RATE } from "~/lib/plans";
@@ -522,6 +523,10 @@ export default function TranslatePage() {
         // ignore
       }
       setSessionData(data);
+      captureClientEvent("translator_session_started", {
+        myLang,
+        theirLang,
+      });
     },
     onError(err) {
       if (err.message === "OUT_OF_TIME") {
@@ -532,6 +537,10 @@ export default function TranslatePage() {
 
   const endMutation = api.translator.end.useMutation({
     onSuccess() {
+      captureClientEvent("translator_session_ended", {
+        myLang,
+        theirLang,
+      });
       setSessionData(null);
       void utils.user.me.invalidate();
     },

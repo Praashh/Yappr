@@ -5,6 +5,7 @@ import { Anybody, Figtree } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 
 import { env } from "~/env";
+import { PostHogIdentify } from "~/components/analytics/PostHogIdentify";
 import { TRPCReactProvider } from "~/trpc/react";
 
 const siteTitle = "Yappr — AI Speaking Coach";
@@ -86,6 +87,7 @@ export default function RootLayout({
     <ClerkProvider>
       <html lang="en" className={`${figtree.variable} ${anybody.variable}`}>
         <body className="min-h-screen bg-[#FFB0CE] font-sans text-[#3B0A1E] antialiased">
+          <PostHogIdentify />
           <TRPCReactProvider>{children}</TRPCReactProvider>
         </body>
       </html>

@@ -5,6 +5,10 @@ import { stripe } from "~/lib/payments/stripe";
 import { env } from "~/env";
 import { db } from "~/server/db";
 import {
+  captureServerEvent,
+  captureServerException,
+} from "~/lib/posthog-server";
+import {
   WEEK_PASS_SECONDS,
   TOP_UP_SECONDS,
   PASS_DURATION_MS,
@@ -33,7 +37,7 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
     paymentType === "WEEK_PASS" ? WEEK_PASS_SECONDS : TOP_UP_SECONDS;
 
   try {
-    await db.$transaction(async (tx) => {
+    const updatedUser = await db.$transaction(async (tx) => {
       // Insert payment — unique constraint on stripeSessionId prevents double-granting
       await tx.payment.create({
         data: {
@@ -74,13 +78,24 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
         }
       }
 
-      await tx.user.update({
+      return tx.user.update({
         where: { id: meta.userId! },
         data: {
           secondsRemaining: user.secondsRemaining + secondsGranted,
           planExpiresAt: newExpiry,
         },
       });
+    });
+
+    await captureServerEvent({
+      distinctId: updatedUser.clerkId,
+      event: "payment_succeeded",
+      properties: {
+        planType: paymentType,
+        amount: session.amount_total ?? 0,
+        currency: session.currency ?? "inr",
+        secondsGranted,
+      },
     });
 
     console.log(
@@ -210,6 +225,10 @@ export async function POST(req: Request) {
     }
   } catch (error) {
     console.error("[STRIPE WEBHOOK] Error processing event:", error);
+    await captureServerException(error, undefined, {
+      route: "/api/webhooks/stripe",
+      eventType: event.type,
+    });
     return new Response("Webhook handler failed", { status: 500 });
   }
 

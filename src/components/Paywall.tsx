@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api } from "~/trpc/react";
+import { captureClientEvent } from "~/lib/posthog-client";
 import { PLANS } from "~/lib/plans";
 
 export type PaywallReason =
@@ -57,8 +58,20 @@ export function Paywall({
     },
   });
 
+  useEffect(() => {
+    const key = `paywall_viewed:${reason}`;
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+    } catch {
+      // sessionStorage unavailable — still fire the event
+    }
+    captureClientEvent("paywall_viewed", { reason });
+  }, [reason]);
+
   function handleBuy(type: "WEEK_PASS" | "TOP_UP") {
     setError(null);
+    captureClientEvent("checkout_started", { planType: type, reason });
     checkoutMutation.mutate({ type });
   }
 

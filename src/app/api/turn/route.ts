@@ -8,6 +8,10 @@ import { getScenarioBySlug } from "~/lib/scenarios";
 import { getStepBySlug } from "~/lib/learn-path";
 import { getLanguageName } from "~/lib/languages";
 import { generateReply } from "~/lib/scoring";
+import {
+  captureServerEvent,
+  captureServerException,
+} from "~/lib/posthog-server";
 
 const groq = new Groq({ apiKey: env.GROQ_API_KEY });
 
@@ -59,15 +63,36 @@ export async function POST(req: Request) {
   const sttLanguage =
     conversation.mode === "PRACTICE" ? conversation.language : undefined;
 
-  const transcription = await groq.audio.transcriptions.create({
-    file: audioFile,
-    model: "whisper-large-v3",
-    response_format: "verbose_json",
-    ...(sttLanguage === "en"
-      ? { prompt: "Um, uh, like, you know, I mean, so, basically, actually, literally" }
-      : {}),
-    ...(sttLanguage ? { language: sttLanguage } : {}),
-  });
+  const sttStart = Date.now();
+  let transcription: Awaited<
+    ReturnType<typeof groq.audio.transcriptions.create>
+  >;
+  try {
+    transcription = await groq.audio.transcriptions.create({
+      file: audioFile,
+      model: "whisper-large-v3",
+      response_format: "verbose_json",
+      ...(sttLanguage === "en"
+        ? {
+            prompt:
+              "Um, uh, like, you know, I mean, so, basically, actually, literally",
+          }
+        : {}),
+      ...(sttLanguage ? { language: sttLanguage } : {}),
+    });
+  } catch (err) {
+    await captureServerException(err, session.userId, {
+      route: "/api/turn",
+      stage: "stt",
+      conversationId,
+      mode: conversation.mode,
+    });
+    return NextResponse.json(
+      { error: "Speech transcription failed" },
+      { status: 502 },
+    );
+  }
+  const sttLatencyMs = Date.now() - sttStart;
 
   const transcript = transcription.text ?? "";
   const duration = Math.ceil(
@@ -122,15 +147,31 @@ export async function POST(req: Request) {
     scenarioGoals = scenario?.goals;
   }
 
-  const reply = await generateReply({
-    mode: conversation.mode,
-    systemPrompt,
-    history,
-    targetLanguage: getLanguageName(conversation.language),
-    nativeLanguage: getLanguageName(conversation.nativeLanguage),
-    level: conversation.user.level,
-    goals: scenarioGoals,
-  });
+  const llmStart = Date.now();
+  let reply: Awaited<ReturnType<typeof generateReply>>;
+  try {
+    reply = await generateReply({
+      mode: conversation.mode,
+      systemPrompt,
+      history,
+      targetLanguage: getLanguageName(conversation.language),
+      nativeLanguage: getLanguageName(conversation.nativeLanguage),
+      level: conversation.user.level,
+      goals: scenarioGoals,
+    });
+  } catch (err) {
+    await captureServerException(err, session.userId, {
+      route: "/api/turn",
+      stage: "llm",
+      conversationId,
+      mode: conversation.mode,
+    });
+    return NextResponse.json(
+      { error: "Reply generation failed" },
+      { status: 502 },
+    );
+  }
+  const llmLatencyMs = Date.now() - llmStart;
 
   if (!reply) {
     return NextResponse.json({
@@ -148,6 +189,18 @@ export async function POST(req: Request) {
       role: "AGENT",
       content: reply.reply,
       translation: reply.translation,
+    },
+  });
+
+  await captureServerEvent({
+    distinctId: session.userId,
+    event: "turn_completed",
+    properties: {
+      mode: conversation.mode,
+      language: conversation.language,
+      sttLatencyMs,
+      llmLatencyMs,
+      audioDurationSeconds: duration,
     },
   });
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { env } from "~/env";
+import { captureServerException } from "~/lib/posthog-server";
 
 const ttsRequestSchema = z.object({
   text: z.string().min(1).max(2000),
@@ -167,6 +168,15 @@ export async function POST(req: Request) {
     if (!response.ok) {
       const errText = await response.text().catch(() => "");
       console.error("[CARTESIA_TTS] API error:", response.status, errText);
+      await captureServerException(
+        new Error(`Cartesia TTS failed with status ${response.status}`),
+        session.userId,
+        {
+          route: "/api/tts",
+          status: response.status,
+          language: cartesiaLang,
+        },
+      );
       return NextResponse.json(
         { error: "TTS synthesis failed" },
         { status: 502 },
@@ -184,6 +194,10 @@ export async function POST(req: Request) {
     });
   } catch (err) {
     console.error("[CARTESIA_TTS] Request failed:", err);
+    await captureServerException(err, session.userId, {
+      route: "/api/tts",
+      language: cartesiaLang,
+    });
     return NextResponse.json(
       { error: "TTS request failed" },
       { status: 500 },
