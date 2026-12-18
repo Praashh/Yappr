@@ -257,8 +257,12 @@ function CoachContent() {
             ]
           : [],
       );
-      if (result.opening && user.targetLanguage) {
-        speakText(result.opening.reply, user.targetLanguage);
+      const speechLang =
+        mode === "LEARN"
+          ? (user.nativeLanguage ?? user.targetLanguage)
+          : user.targetLanguage;
+      if (result.opening && speechLang) {
+        speakText(result.opening.reply, speechLang);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -476,8 +480,12 @@ function CoachContent() {
             Array.from(new Set([...prev, ...data.goalsCompleted!])),
           );
         }
-        if (user?.targetLanguage) {
-          speakText(data.reply, user.targetLanguage);
+        const speechLang =
+          activeMeta?.mode === "LEARN"
+            ? (user?.nativeLanguage ?? user?.targetLanguage)
+            : user?.targetLanguage;
+        if (speechLang) {
+          speakText(data.reply, speechLang);
         }
       }
 
@@ -960,10 +968,15 @@ function CoachContent() {
                   <span className="text-xs font-semibold text-pink">
                     {isUser ? "You" : "Yappr"}
                   </span>
-                  {!isUser && user?.targetLanguage && (
+                  {!isUser && (user?.nativeLanguage || user?.targetLanguage) && (
                     <button
                       type="button"
-                      onClick={() => speakText(m.content, user.targetLanguage!)}
+                      onClick={() =>
+                        speakText(
+                          m.content,
+                          (user.nativeLanguage ?? user.targetLanguage)!,
+                        )
+                      }
                       className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-pink transition hover:bg-white/20 hover:text-white"
                     >
                       {isSpeaking && isLastAgent ? "Speaking..." : "Replay"}

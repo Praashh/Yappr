@@ -185,14 +185,24 @@ export async function generateReply(opts: {
   ${goals && goals.length > 0 ? `- "goalsCompleted": array of 0-based indices from [${goals.map((g, idx) => `${idx}: "${g}"`).join(", ")}] that the learner has accomplished across the conversation so far.` : `- "goalsCompleted": []`}`
       : "";
 
-  const fullSystem = `${systemPrompt}
+  const fullSystem =
+    mode === "LEARN"
+      ? `${systemPrompt}
+
+RULES:
+- You are a language tutor teaching ${targetLanguage} to a ${level.toLowerCase()} learner whose native language is ${nativeLanguage}.
+- Teach, explain concepts, give instructions, and praise or gently correct the learner in ${nativeLanguage}. Write only the phrases being taught or practiced in ${targetLanguage}.
+- For ${level.toLowerCase()} learners: use short, simple sentences.
+- Return STRICT JSON: { "reply": "<your tutoring response in ${nativeLanguage}, with target phrases in ${targetLanguage}>", "translation": "<full ${nativeLanguage} translation of your response>" }
+- Return ONLY the JSON object, no markdown fences or extra text.`
+      : `${systemPrompt}
 
 RULES:
 - You are speaking in ${targetLanguage} to a ${level.toLowerCase()} learner whose native language is ${nativeLanguage}.
 - For ${level.toLowerCase()} learners: use short, simple sentences.
 - Gently correct any mistakes the learner makes.
-- ${mode === "LEARN" ? "You are a language tutor. Explain concepts in the native language when needed, but practice phrases in the target language." : "Stay in character. Keep the conversation natural and flowing."}
-- Return STRICT JSON: { "reply": "<your response in ${targetLanguage}>", "translation": "<translation of your response in ${nativeLanguage}>"${mode === "PRACTICE" ? ', "transliteration": "...", "userTranslation": "...", "userTransliteration": "...", "better": null, "betterTransliteration": null, "hint": { "text": "...", "transliteration": "...", "translation": "..." }, "goalsCompleted": []' : ""} }${practiceExtras}
+- Stay in character. Keep the conversation natural and flowing.
+- Return STRICT JSON: { "reply": "<your response in ${targetLanguage}>", "translation": "<translation of your response in ${nativeLanguage}>", "transliteration": "...", "userTranslation": "...", "userTransliteration": "...", "better": null, "betterTransliteration": null, "hint": { "text": "...", "transliteration": "...", "translation": "..." }, "goalsCompleted": [] }${practiceExtras}
 - Return ONLY the JSON object, no markdown fences or extra text.`;
 
   try {
@@ -254,9 +264,9 @@ export async function generateOpening(opts: {
 
 RULES:
 - The learner's native language is ${nativeLanguage}. They are learning ${targetLanguage}. Level: ${level.toLowerCase()}.
-- ${mode === "LEARN" ? `Start by briefly explaining the goal of this lesson in ${nativeLanguage}, then teach the first phrase in ${targetLanguage}.` : `Generate your opening line in ${targetLanguage}, as if starting the conversation naturally.`}
+- ${mode === "LEARN" ? `Start by briefly explaining the goal of this lesson in ${nativeLanguage}, then teach the first phrase in ${targetLanguage}. Keep all explanations and instructions in ${nativeLanguage}, and only write the phrase(s) to practice in ${targetLanguage}.` : `Generate your opening line in ${targetLanguage}, as if starting the conversation naturally.`}
 - For ${level.toLowerCase()} learners: use short, simple sentences.
-- Return STRICT JSON: { "reply": "<your opening in the appropriate language(s)>", "translation": "<translation in ${nativeLanguage}>"${mode === "PRACTICE" ? ', "transliteration": "...", "hint": { "text": "...", "transliteration": "...", "translation": "..." }' : ""} }${practiceExtras}
+- Return STRICT JSON: { "reply": "${mode === "LEARN" ? `<your opening in ${nativeLanguage}, with the target phrase(s) in ${targetLanguage}>` : `<your opening in ${targetLanguage}>`}", "translation": "<full ${nativeLanguage} translation>"${mode === "PRACTICE" ? ', "transliteration": "...", "hint": { "text": "...", "transliteration": "...", "translation": "..." }' : ""} }${practiceExtras}
 - Return ONLY the JSON object, no markdown fences or extra text.`;
 
   try {
