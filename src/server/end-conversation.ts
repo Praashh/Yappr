@@ -5,6 +5,10 @@ import { generateFeedback } from "~/lib/scoring";
 import { getScenarioBySlug } from "~/lib/scenarios";
 import { getStepBySlug } from "~/lib/learn-path";
 import { getLanguageName } from "~/lib/languages";
+import {
+  captureServerEvent,
+  captureServerException,
+} from "~/lib/posthog-server";
 
 /**
  * Ends a conversation idempotently.
@@ -73,6 +77,7 @@ export async function endConversation(conversationId: string) {
   }
 
   // Generate feedback (non-blocking — ending must never fail because of feedback)
+  let feedbackGenerated = false;
   try {
     const scenarioTitle =
       conversation.mode === "LEARN"
@@ -140,6 +145,19 @@ export async function endConversation(conversationId: string) {
           });
         }
       }
+
+      await captureServerEvent({
+        distinctId: conversation.user.clerkId,
+        event: "feedback_generated",
+        properties: {
+          mode: conversation.mode,
+          scenarioSlug: conversation.scenario,
+          language: conversation.language,
+          overallScore: feedback.overallScore,
+          messageCount: conversation.messages.length,
+        },
+      });
+      feedbackGenerated = true;
     } else {
       console.error(
         `[END_CONVERSATION] Failed to generate feedback for ${conversationId}`,
@@ -150,5 +168,23 @@ export async function endConversation(conversationId: string) {
       `[END_CONVERSATION] Feedback generation error for ${conversationId}:`,
       err,
     );
+    await captureServerException(err, conversation.user.clerkId, {
+      source: "endConversation",
+      conversationId,
+      mode: conversation.mode,
+    });
   }
+
+  await captureServerEvent({
+    distinctId: conversation.user.clerkId,
+    event: "conversation_ended",
+    properties: {
+      mode: conversation.mode,
+      scenarioSlug: conversation.scenario,
+      language: conversation.language,
+      durationSeconds,
+      messageCount: conversation.messages.length,
+      feedbackGenerated,
+    },
+  });
 }
