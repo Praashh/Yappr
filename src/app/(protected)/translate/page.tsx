@@ -15,6 +15,7 @@ import { Paywall } from "~/components/Paywall";
 import type { PaywallReason } from "~/components/Paywall";
 import { TRANSLATOR_RATE } from "~/lib/plans";
 import {
+  ALL_UI_LANGUAGE_CODES,
   LANGUAGES_UI,
   buildLips,
   getLanguageUI,
@@ -477,7 +478,7 @@ export default function TranslatePage() {
   const initial = (user?.firstName || "Y").charAt(0).toUpperCase();
   const utils = api.useUtils();
 
-  useLanguageFonts(["hi", "ar", "ja"]);
+  useLanguageFonts(ALL_UI_LANGUAGE_CODES);
 
   // Initialize language pair from localStorage or user's saved languages
   useEffect(() => {

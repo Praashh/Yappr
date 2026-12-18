@@ -93,7 +93,7 @@ function ConversationContent() {
   const [practisedCards, setPractisedCards] = useState<Record<number, boolean>>({});
   const [recordingCardIdx, setRecordingCardIdx] = useState<number | null>(null);
   const [playingCardIdx, setPlayingCardIdx] = useState<number | null>(null);
-  const [showTranscript, setShowTranscript] = useState(false);
+  const [showTranscript, setShowTranscript] = useState(true);
   const [micError, setMicError] = useState<string | null>(null);
 
   const practiceSectionRef = useRef<HTMLElement>(null);
