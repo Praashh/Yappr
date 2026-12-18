@@ -1,4 +1,12 @@
+import { type Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 const TOP_TEETH = [
   { w: 131, h: 188, t: "translate(789 261) rotate(1.2)" },
